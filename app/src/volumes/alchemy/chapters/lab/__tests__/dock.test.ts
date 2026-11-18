@@ -44,24 +44,52 @@ function makeLab() {
   const anchor = new Object3D();
   const atom = { anchors: { nucleus: anchor, shells: anchor, plate: anchor, countdown: anchor }, counting: false } as unknown as AtomView;
   const session = new Session({ random: () => 0.5, load: () => EMPTY_PROGRESS, save: () => undefined });
+  /** The fission view as the dock sees it: `choosing` once the fragments hang in the scene. */
   const fission = { anchors: { heavy: anchor, light: anchor }, middle: anchor, choosing: false, label: () => '' };
   const fx = { emitter: anchor, fission };
   const disposers: (() => void)[] = [];
-  const ctx = { onDispose: (fn: () => void) => disposers.push(fn) } as unknown as ChapterContext;
+  /** The engine clock (the press guard reads it). */
+  const clock = { time: 0 };
+  const ctx = { onDispose: (fn: () => void) => disposers.push(fn), clock } as unknown as ChapterContext;
   const lab: Lab = { ctx, ui, session, atom, fx };
   session.on((e) => announce(lab, e));
   const specs = Object.fromEntries(STEP_IDS.map((id) => [id, stepSpec(lab, id)])) as Record<StepId, StepUiSpec>;
   /** The chapter is left: what the engine does on dispose. */
   const dispose = (): void => disposers.forEach((fn) => fn());
-  return { lab, session, toasts, values, specs, dispose };
+  /** One HUD frame of `step`: the clock moves on by `dt` and every `visible` of its dock is polled. */
+  const frame = (step: StepId, dt = 1 / 60): void => {
+    clock.time += dt;
+    for (const c of specs[step].controls ?? []) holds(c);
+  };
+  /**
+   * A deliberate press of a button of `step`: a frame shows what changed, then a second passes (the press guard
+   * lets it through).
+   */
+  const press = (step: StepId, id: string): void => {
+    frame(step);
+    frame(step, 1);
+    buttons(specs[step]).find((b) => b.id === id)!.onClick();
+  };
+  return { lab, session, toasts, values, specs, dispose, clock, fission, frame, press };
 }
 
 const holds = (c: ControlSpec): boolean => (typeof c.visible === 'function' ? c.visible() : c.visible !== false);
+const off = (c: ControlSpec): boolean => (typeof c.disabled === 'function' ? c.disabled() : c.disabled === true);
 const control = <T extends ControlSpec>(spec: StepUiSpec, id: string): T | undefined =>
   [...(spec.controls ?? []), ...(spec.board?.children ?? [])].find((c) => c.id === id) as T | undefined;
 const buttons = (spec: StepUiSpec): ButtonSpec[] =>
   (spec.controls ?? []).filter((c): c is ButtonSpec => c.type === 'button');
 const shownButtons = (spec: StepUiSpec): string[] => buttons(spec).filter(holds).map((b) => b.id);
+/** The buttons on screen that take presses (not greyed out). */
+const liveButtons = (spec: StepUiSpec): string[] => buttons(spec).filter((b) => holds(b) && !off(b)).map((b) => b.id);
+/** The tool buttons of a step, in the order of its action row. */
+const toolIds = (step: StepId): string[] => {
+  const tools = questById(step)?.tools ?? ALL_TOOLS;
+  return [
+    ...(PROJECTILES.some((p) => tools.includes(p.id)) ? ['fire'] : []),
+    ...(['gamma-n', 'gamma-p', 'wait'] as const).filter((t) => tools.includes(t)),
+  ];
+};
 /** A chip by what it says: its kind, `slowed …`, or its own text. */
 const chipName = (h: HonestySpec): string =>
   typeof h === 'string' ? h : 'slowed' in h ? `slowed ${h.slowed.toExponential()}` : 'kind' in h ? h.kind : (h.text ?? '');
@@ -84,10 +112,9 @@ describe('lab dock', () => {
     for (const step of STEP_IDS) {
       const tools = questById(step)?.tools ?? ALL_TOOLS;
       const projectiles = PROJECTILES.filter((p) => tools.includes(p.id));
+      // one order: the tools (the fragment buttons in their place), «Почати знову», the last slot
       const want = [
-        ...(projectiles.length > 0 ? ['fire'] : []),
-        ...(['gamma-n', 'gamma-p', 'wait'] as const).filter((t) => tools.includes(t)),
-        'neutral', 'pick-heavy', 'pick-light', 'restart',
+        ...toolIds(step), 'pick-heavy', 'pick-light', 'restart', 'neutral',
         ...(step === 'free' ? ['new-start', 'take-start', 'cancel-start'] : []),
       ];
       expect(buttons(specs[step]).map((b) => b.id), step).toEqual(want);
@@ -202,51 +229,110 @@ describe('lab dock', () => {
     expect(session.state).toMatchObject({ z: 1, n: 1, moves: 1 });
   });
 
-  it('gives way to the fragment choice while a fission is pending', () => {
-    const { session, specs } = makeLab();
+  it('keeps the tools in their places, greyed out, from the shot until the fragments hang; then the fragment choice', () => {
+    const { session, specs, fission, press } = makeLab();
     const spec = specs.fission;
+    const shownBody = (): string[] => (spec.controls ?? []).filter((c) => c.type !== 'button' && holds(c)).map((c) => c.id);
     session.enter('fission');
     expect(shownButtons(spec)).toEqual(['fire', 'wait', 'restart']);
-    session.fire('n');
+    expect(liveButtons(spec)).toEqual(['fire', 'wait', 'restart']);
+    press('fission', 'fire');
     expect(session.state.pending).not.toBeNull();
-    expect(shownButtons(spec)).toEqual(['pick-heavy', 'pick-light', 'restart']);
-    expect(holds(control(spec, 'electrons')!)).toBe(false);
-    expect(holds(control(spec, 'card')!)).toBe(true);
-    // what to do, under the card (which is then never the last row of the dock)
-    const shownBody = (): string[] => (spec.controls ?? []).filter((c) => c.type !== 'button' && holds(c)).map((c) => c.id);
-    expect(shownBody()).toEqual(['card', 'fragment-hint']);
-    expect((control(spec, 'fragment-hint') as { text: string }).text).toBe(L.fission.hint);
-    buttons(spec).find((b) => b.id === 'pick-heavy')!.onClick();
-    expect(session.state).toMatchObject({ z: 56, n: 85, moves: 1, pending: null });
+    // in flight: the same buttons in the same places, the tools greyed out, «Почати знову» still live; no fragment
+    // button yet, and the dock's body as before (the counter stays, inert)
     expect(shownButtons(spec)).toEqual(['fire', 'wait', 'restart']);
+    expect(liveButtons(spec)).toEqual(['restart']);
+    expect(shownBody()).toEqual(['card', 'electrons']);
+    // the fragments hang in the scene: now the tools give way to the note under the card and the two buttons
+    fission.choosing = true;
+    expect(shownButtons(spec)).toEqual(['pick-heavy', 'pick-light', 'restart']);
+    expect(liveButtons(spec)).toEqual(['pick-heavy', 'pick-light', 'restart']);
+    expect(shownBody()).toEqual(['card', 'fragment-hint']); // (the card is never the last row of the dock)
+    expect((control(spec, 'fragment-hint') as { text: string }).text).toBe(L.fission.hint);
+    press('fission', 'pick-heavy');
+    fission.choosing = false; // (the picked fragment flies in)
+    expect(session.state).toMatchObject({ z: 56, n: 85, moves: 1, pending: null });
+    expect(liveButtons(spec)).toEqual(['fire', 'wait', 'restart']);
     expect(shownBody()).toEqual(['card', 'electrons']);
   });
 
-  it('never shows more than six buttons in the free lab: three rows of the action row at 1280×720', () => {
-    const { session, specs } = makeLab();
+  it('greys out the projectile choice and closes the electron counter while a fission is in flight', () => {
+    const { session, specs, fission, values, press } = makeLab();
+    const spec = specs.free;
+    const choice = control<SegmentedSpec>(spec, 'projectile')!;
+    const counter = control<CustomSpec>(spec, 'electrons')!;
+    let plus: UiNode | null = null;
+    counter.node.walk((n) => {
+      if (n.name === 'ctl-electrons:plus') plus = n;
+    });
     session.enter('free');
-    expect(shownButtons(specs.free)).toEqual(['fire', 'gamma-n', 'gamma-p', 'wait', 'restart', 'new-start']);
-    session.setElectrons(2);
-    expect(shownButtons(specs.free)).toEqual(['fire', 'gamma-n', 'gamma-p', 'wait', 'neutral', 'new-start']);
     session.startFrom(92, 143); // ²³⁵U
-    session.setElectrons(90);
-    session.fire('n'); // a fission of an ion: the fragment choice, and «Почати знову» back
-    expect(shownButtons(specs.free)).toEqual(['pick-heavy', 'pick-light', 'restart']);
-    // the other steps keep «Почати знову» next to «Нейтралізувати»
-    session.enter('superheavy');
-    session.setElectrons(0);
-    expect(shownButtons(specs.superheavy)).toEqual(['fire', 'wait', 'neutral', 'restart']);
+    values.set('projectile', 'n');
+    expect([holds(choice), off(choice)]).toEqual([true, false]);
+    press('free', 'fire');
+    expect([holds(choice), off(choice), holds(counter)]).toEqual([true, true, true]);
+    counter.update!(0);
+    expect((plus as unknown as { disabled: boolean }).disabled).toBe(true); // nothing to add while it flies
+    fission.choosing = true;
+    expect([holds(choice), holds(counter)]).toEqual([false, false]);
+  });
+
+  it('keeps one order in which only the last slot changes, in every step', () => {
+    const { session, specs } = makeLab();
+    for (const step of STEP_IDS) {
+      session.enter(step);
+      const neutral = shownButtons(specs[step]);
+      session.setElectrons(0); // a charged atom (every start has at least one electron)
+      const charged = shownButtons(specs[step]);
+      // the tools, «Почати знову», then «Новий старт» (free lab) or nothing for a neutral atom…
+      expect(neutral, step).toEqual([...toolIds(step), 'restart', ...(step === 'free' ? ['new-start'] : [])]);
+      // …and «Нейтралізувати» in that last slot for a charged one
+      expect(charged, step).toEqual([...toolIds(step), 'restart', 'neutral']);
+      expect(charged.slice(0, -1), step).toEqual(neutral.slice(0, toolIds(step).length + 1));
+    }
+    // the free lab never needs more than six buttons: three rows of the action row at 1280×720
+    session.enter('free');
+    expect(shownButtons(specs.free)).toHaveLength(6);
   });
 
   it('shows «Нейтралізувати» only while the atom is charged', () => {
-    const { session, specs } = makeLab();
+    const { session, specs, press } = makeLab();
     session.enter('heavy-hydrogen');
     expect(shownButtons(specs['heavy-hydrogen'])).not.toContain('neutral');
     session.setElectrons(0);
     expect(shownButtons(specs['heavy-hydrogen'])).toContain('neutral');
-    buttons(specs['heavy-hydrogen']).find((b) => b.id === 'neutral')!.onClick();
+    press('heavy-hydrogen', 'neutral');
     expect(session.state).toMatchObject({ electrons: 1, moves: 0 });
     expect(shownButtons(specs['heavy-hydrogen'])).not.toContain('neutral');
+  });
+
+  it('ignores the second click of a double-click: a button that came, or moved because another one went', () => {
+    const { session, specs, frame, press } = makeLab();
+    const spec = specs['uranium-chain'];
+    const click = (id: string): void => buttons(spec).find((b) => b.id === id)!.onClick();
+    session.enter('uranium-chain');
+    frame('uranium-chain');
+    press('uranium-chain', 'wait'); // ²³⁸U → ²³⁴Th: α leaves two electrons too many, an anion
+    expect(session.state).toMatchObject({ z: 90, n: 144, moves: 1 });
+    expect(session.state.electrons).not.toBe(90);
+    // «Нейтралізувати» comes into the last slot (the pointer may now rest on it)…
+    frame('uranium-chain');
+    frame('uranium-chain', 0.15);
+    click('neutral'); // …0.15 s after it came: ignored
+    expect(session.state.electrons).not.toBe(90);
+    frame('uranium-chain', 0.2);
+    click('neutral'); // 0.35 s: armed
+    expect(session.state).toMatchObject({ electrons: 90, moves: 1 });
+    // it goes; when its fade ends the row closes up and «Чекати на розпад» moves under the pointer
+    frame('uranium-chain');
+    frame('uranium-chain', 0.15);
+    click('wait');
+    frame('uranium-chain', 0.2);
+    click('wait'); // the rows closed up 0.25 s after it went: still settling
+    expect(session.state).toMatchObject({ z: 90, n: 144, electrons: 90, moves: 1 });
+    frame('uranium-chain', 0.25);
+    click('wait'); // 0.3 s after the row settled: a deliberate press works
+    expect(session.state.moves).toBe(2);
   });
 
   it('moves the charge row of the card under the electron counter and reads the board', () => {
@@ -348,9 +434,9 @@ describe('lab dock', () => {
   });
 
   it('offers «Новий старт» only in the free lab; while it is open, only the choice — until a take, a cancel or a new run', () => {
-    const { lab, session, specs, values } = makeLab();
+    const { lab, session, specs, values, press: pressIn } = makeLab();
     const spec = specs.free;
-    const press = (id: string): void => buttons(spec).find((b) => b.id === id)!.onClick();
+    const press = (id: string): void => pressIn('free', id);
     const shownControls = (): string[] => (spec.controls ?? []).filter(holds).map((c) => c.id);
     for (const step of STEP_IDS) if (step !== 'free') expect(control(specs[step], 'new-start'), step).toBeUndefined();
     session.enter('free');
@@ -358,10 +444,14 @@ describe('lab dock', () => {
     // (the card is never the last row of the dock: a note follows it)
     const choice = ['card', 'pick-element', 'pick-isotope', 'start-hint', 'take-start', 'cancel-start'];
     expect(shownControls()).toEqual(idle);
-    session.setElectrons(0); // a charged atom: «Нейтралізувати» takes the place of «Почати знову» (six buttons fit)…
-    expect(shownControls()).toEqual([...idle.slice(0, 7), 'neutral', 'new-start']);
+    session.setElectrons(0); // a charged atom: «Нейтралізувати» takes the last slot, the place of «Новий старт»
+    expect(shownControls()).toEqual([...idle.slice(0, 8), 'neutral']);
+    press('neutral');
+    expect(shownControls()).toEqual(idle);
     press('new-start');
-    expect(shownControls()).toEqual(choice); // …and gives way too
+    expect(shownControls()).toEqual(choice); // the choice: everything else gives way
+    session.setElectrons(0); // (a scripted change meanwhile: the choice stays the only offer)
+    expect(shownControls()).toEqual(choice);
     press('cancel-start');
     expect(session.state).toMatchObject({ z: 1, n: 0, electrons: 0, moves: 0 });
     session.neutralise();

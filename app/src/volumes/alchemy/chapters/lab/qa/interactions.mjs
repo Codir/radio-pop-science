@@ -13,6 +13,9 @@
 // browser context keeps its storage) and finally open the chapter in a second context whose `localStorage`
 // throws. The model changes at the click; the status line, the toasts and the chips speak when the scene shows
 // the change (a shot reaches the nucleus ≈ 0.45 s later), so checks of those give the clock time to get there.
+// A row of buttons that has just changed ignores presses until 0.3 s after it has settled (a button that goes
+// gives its place back after a 0.25-s fade: `parts/press-guard.ts`), so a deliberate press after such a change
+// waits 0.7 s; the «×2» checks press twice at one spot on purpose.
 // Frozen engine clock (`?freeze`); a fresh browser context has empty storage, so the dice fall the same way on
 // every run.
 // Exit code 1 if any check fails or the console reports an error or warning.
@@ -29,7 +32,7 @@ import {
   parseSize,
   screenshot,
 } from '../../../../../../../tools/qa/lib.mjs';
-import { advance, box, cellPoint, click, clickCell, controlText, enter, pick, read, shown, textShown } from './helpers.mjs';
+import { advance, box, cellPoint, click, clickCell, controlText, enter, locate, pick, read, shown, textShown } from './helpers.mjs';
 
 const args = parseArgs();
 const [width, height] = parseSize(args.size, [1280, 720]);
@@ -231,6 +234,32 @@ const fragText = ({ heavy, light }) =>
     return `${k} ${p ? `${p.x.toFixed(0)},${p.y.toFixed(0)}${p.shown ? '' : ' hidden'}` : '—'}`;
   }).join(', ');
 
+/** Two boxes of the same control are the same place (± 1 CSS px). */
+const samePlace = (a, b) => a !== null && b !== null && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= 1);
+const boxText = (b) => (b ? `${b.x.toFixed(0)},${b.y.toFixed(0)}` : '—');
+
+/**
+ * DOM interface: whether each button of `ids` is disabled (`<button disabled>`; a greyed-out button is not «on
+ * screen» for `__ui`, its opacity is 0.38); the WebGL HUD has no such hook (null).
+ */
+function disabledButtons(ids) {
+  return page.evaluate((list) => {
+    const els = list.map((id) => document.querySelector(`[data-ui="ctl-${id}"]`));
+    return els.every((el) => el === null) ? null : els.map((el) => el?.disabled === true);
+  }, ids);
+}
+
+/**
+ * A double press: two clicks at the same screen point (`at`), `gap` seconds of engine time apart — the second one
+ * lands on whatever the row has put there meanwhile. Then `settle` seconds pass.
+ */
+async function doublePress(at, gap, settle = 0.6) {
+  await page.mouse.click(at.x, at.y);
+  await advance(page, gap);
+  await page.mouse.click(at.x, at.y);
+  await advance(page, settle);
+}
+
 /** Controls of `ids` that are on screen (`on`) or not. */
 async function filterShown(p, ids, on) {
   const out = [];
@@ -337,7 +366,8 @@ try {
   s = await read(page);
   check('«−» takes one electron, no move', s.electrons === 78 && s.moves === 2, at(s));
   check('«Нейтралізувати» appears', await shown(page, 'neutral'));
-  await click(page, 'neutral');
+  // (the row closes up when it has faded: the next press waits for that — `parts/press-guard.ts`)
+  await click(page, 'neutral', 0.7);
   s = await read(page);
   check('«Нейтралізувати» gives 79 back, no move', s.electrons === 79 && s.moves === 2, at(s));
   check('…and hides again', !(await shown(page, 'neutral')));
@@ -354,7 +384,8 @@ try {
   await click(page, 'fire');
   s = await read(page);
   check('⁸Be with a running countdown', s.z === 4 && s.n === 4 && s.countdown !== null, `${at(s)}, countdown ${s.countdown}`);
-  await advance(page, 2.2);
+  // (2.4 s: the neutral ⁴He sends «Нейтралізувати» away, and the row settles before «Почати знову» below)
+  await advance(page, 2.4);
   s = await read(page);
   check('…falls back to ⁴He, still 1 move', s.z === 2 && s.n === 2 && s.moves === 1, at(s));
 
@@ -372,7 +403,7 @@ try {
 
   // 6 — leaving a step mid-countdown: the new step starts clean and the old timer never fires (Review Focus 3)
   label = '6 jump mid-countdown';
-  await click(page, 'restart');
+  await click(page, 'restart', 0.7); // (the ion ¹²C⁺ becomes a neutral ⁴He: the row settles)
   await click(page, 'fire');
   await page.evaluate(() => {
     location.hash = '#/alchemy/lab/uranium-chain';
@@ -383,13 +414,25 @@ try {
   s = await read(page);
   check('uranium-chain starts on ²³⁸U, 0 moves', s.step === 'uranium-chain' && s.z === 92 && s.n === 146 && s.moves === 0 && s.countdown === null, at(s));
 
-  // 7 — fission: only the fragment choice (and restart) while it is pending
+  // 7 — fission: from the shot until the fragments hang the tools keep their places, greyed out; then only the
+  // fragment choice (and restart) while it is pending
   label = '7 fission';
   await enter(page, 'fission');
+  const restartBefore = await box(page, 'ctl-restart');
   await click(page, 'fire');
   s = await read(page);
   check('the neutron splits ²³⁵U: a choice is pending', s.pending && s.moves === 1, at(s));
-  check('both fragment buttons are shown', (await shown(page, 'pick-heavy')) && (await shown(page, 'pick-light')));
+  const restartFlying = await box(page, 'ctl-restart');
+  const toolsOff = await disabledButtons(['fire', 'wait']);
+  check('in flight: no fragment button yet; the tools greyed out (DOM: disabled), «Почати знову» in its place',
+    !(await shown(page, 'pick-heavy')) && !(await shown(page, 'pick-light')) && !(await shown(page, 'fire')) && !(await shown(page, 'wait')) &&
+      (toolsOff === null || toolsOff.every(Boolean)) && samePlace(restartBefore, restartFlying),
+    `restart ${boxText(restartBefore)} → ${boxText(restartFlying)}, disabled ${JSON.stringify(toolsOff)}`);
+  if (out) await screenshot(page, join(out, 'dock-fission-flying.jpg'));
+  // the fragments hang ≈ 2.1 s after the shot; the fragment buttons come with them (and wait 0.3 s once the row
+  // has settled)
+  await advance(page, 2.4);
+  check('the fragments hang: both fragment buttons are shown', (await shown(page, 'pick-heavy')) && (await shown(page, 'pick-light')));
   const hiddenWhilePending = [];
   for (const id of ['fire', 'wait', 'electrons', 'neutral']) if (await shown(page, id)) hiddenWhilePending.push(id);
   check('no tool while the choice is pending', hiddenWhilePending.length === 0, hiddenWhilePending.join(', '));
@@ -406,15 +449,60 @@ try {
   check('the heavy fragment ¹⁴¹Ba, no extra move', s.z === 56 && s.n === 85 && !s.pending && s.moves === 1, at(s));
   check('the tools are back', (await shown(page, 'fire')) && (await shown(page, 'wait')) && !(await shown(page, 'pick-heavy')));
 
-  // 8 — five «wait» presses in one frame: five decays, each counted once (Review Focus 2)
+  // 7b — a double press on «Вистрілити»: the second click lands on a greyed-out tool, and clicks at the same spot
+  // as the fragments come to hang land on buttons that have only just taken their places — no fragment is chosen
+  label = '7b fission ×2';
+  // (still in `fission`: an entry of the same step changes nothing; the row settles after the pick first)
+  await advance(page, 0.3);
+  await click(page, 'restart', 0.7);
+  s = await read(page);
+  check('back to ²³⁵U', s.z === 92 && s.n === 143 && s.moves === 0 && !s.pending, at(s));
+  const fireSpot = await locate(page, 'fire');
+  await doublePress(fireSpot, 0.15, 0.5);
+  s = await read(page);
+  check('a double press on «Вистрілити» (0.15 s apart): one move, the choice pending', s.pending && s.moves === 1, at(s));
+  // frame by frame until the fragments hang, then the same spot again: at once, 0.15 s and 0.35 s later
+  for (let i = 0; i < 180 && !(await fragments()).heavy?.shown; i++) await advance(page, 1 / 60);
+  await doublePress(fireSpot, 0.15, 0.2);
+  await page.mouse.click(fireSpot.x, fireSpot.y);
+  await advance(page, 0.6);
+  s = await read(page);
+  check('…clicks at that spot as the fragment buttons come: still pending, nothing chosen', s.pending && s.moves === 1 && (await shown(page, 'pick-heavy')), at(s));
+  await click(page, 'pick-light');
+  s = await read(page);
+  check('…until a deliberate pick: ⁹²Kr', !s.pending && s.z === 36 && s.n === 56 && s.moves === 1, at(s));
+
+  // 8 — five «wait» presses in one frame, while no button comes or goes: five decays, each counted once (Review
+  // Focus 2). From the cation ²³⁴U every α leaves the atom charged, so «Нейтралізувати» stays and nothing moves
   label = '8 wait ×5';
   await enter(page, 'uranium-chain');
+  for (let i = 0; i < 3; i++) await click(page, 'wait', 1);
+  s = await read(page);
+  check('three decays: ²³⁴U, charged', s.z === 92 && s.n === 142 && s.moves === 3 && s.electrons !== s.z, at(s));
   for (let i = 0; i < 5; i++) await click(page, 'wait', 0);
   s = await read(page);
-  check('five decays: ²²⁶Ra in 5 moves', s.z === 88 && s.n === 138 && s.moves === 5, at(s));
+  check('five more in one frame: ²¹⁴Pb in 8 moves', s.z === 82 && s.n === 132 && s.moves === 8, at(s));
   await advance(page, 0.5);
   const quick = await appErrors(page);
   check('console clean', quick.length === 0, errorsText(quick));
+
+  // 8b — a double press on «Нейтралізувати» after a decay that left an ion: the second click must not restart the
+  // run nor wait for a decay — at 0.15 s the button is still fading in place, at 0.35 s the row has closed up and
+  // «Чекати на розпад» has dropped under the pointer
+  label = '8b neutral ×2';
+  await click(page, 'restart', 0.7); // (still in `uranium-chain`: back to ²³⁸U)
+  await click(page, 'wait', 1);
+  const ion = await read(page);
+  check('²³⁸U → ²³⁴Th: an ion, «Нейтралізувати» on offer', ion.moves === 1 && ion.electrons !== ion.z && (await shown(page, 'neutral')), at(ion));
+  await doublePress(await locate(page, 'neutral'), 0.15);
+  s = await read(page);
+  check('a double press (0.15 s apart): a neutral atom, the same nuclide and moves', s.electrons === s.z && s.z === ion.z && s.n === ion.n && s.moves === ion.moves, at(s));
+  await click(page, 'wait', 1);
+  const ion2 = await read(page);
+  check('²³⁴Th → ²³⁴Pa: charged again', ion2.moves === 2 && ion2.electrons !== ion2.z && (await shown(page, 'neutral')), at(ion2));
+  await doublePress(await locate(page, 'neutral'), 0.35);
+  s = await read(page);
+  check('a double press (0.35 s apart): a neutral atom, the same nuclide and moves', s.electrons === s.z && s.z === ion2.z && s.n === ion2.n && s.moves === ion2.moves, at(s));
 
   // 9 — every step: the dock shows the step's tools, nothing else, and fits 1280×720 without scrolling
   for (const [id, step] of Object.entries(STEPS)) {
@@ -571,7 +659,9 @@ try {
 
   label = 'fx fission (dock)';
   await click(page, 'restart', 0.5); // (still in `fission`: an entry of the same step changes nothing)
-  await click(page, 'fire', 2.5);
+  // (the fragment buttons come when the fragments hang, ≈ 2.1 s after the shot, and take presses 0.3 s after
+  // the tools have faded out)
+  await click(page, 'fire', 3);
   await click(page, 'pick-light', 1.5);
   s = await read(page);
   frags = await fragments();
@@ -669,7 +759,8 @@ try {
   await advance(page, 0.6);
   await walk('technetium', ['projectile:d', 'fire'], { text: 'technetium', test: (x) => x.z === 43 });
   await walk('plutonium', ['fire', 'wait', 'wait'], { text: '²³⁹Pu', test: (x) => x.z === 94 && x.n === 145 });
-  await walk('fission', ['fire', 'pick-heavy', 'wait', 'wait', 'wait'], { text: 'stable ¹⁴¹Pr', test: (x) => x.z === 59 && x.n === 82 });
+  // (the fragment buttons come with the hanging fragments; after a pick the tools are back once the row settles)
+  await walk('fission', ['fire', 2.6, 'pick-heavy', 0.3, 'wait', 'wait', 'wait'], { text: 'stable ¹⁴¹Pr', test: (x) => x.z === 59 && x.n === 82 });
   await walk('lead-gold', [...Array(8).fill('gamma-n'), 'gamma-p', 'gamma-p', 'gamma-p'], { text: '¹⁹⁷Au in 11 moves', test: (x) => x.z === 79 && x.n === 118 && x.moves === 11 });
   await walk('superheavy', ['projectile:ca48', 'fire'], { text: 'oganesson', test: (x) => x.z === 118 });
   label = 'walk uranium-chain';
@@ -707,7 +798,8 @@ try {
   fit = await dockFits();
   check('…the dock still fits', fit.ok, fit.detail);
   if (out) await screenshot(page, join(out, 'free-choice-tin.jpg'));
-  await click(page, 'cancel-start');
+  // (a choice that opens or closes changes the whole row: the next press waits until it has settled)
+  await click(page, 'cancel-start', 0.7);
   s = await read(page);
   check('«Скасувати»: the tools are back, nothing changed', !s.picking && (await shown(page, 'fire')) && !(await shown(page, 'pick-element')) && s.z === 1 && s.n === 1 && s.moves === 1, at(s));
   await click(page, 'new-start');
@@ -723,7 +815,7 @@ try {
   off = await offscreen();
   check('…the dock fits, nothing off screen', fit.ok && off.length === 0, `${fit.detail} ${off.join(', ')}`);
   if (out) await screenshot(page, join(out, 'free-choice-gold.jpg'));
-  await click(page, 'take-start');
+  await click(page, 'take-start', 0.7);
   s = await read(page);
   check('«Взяти як старт»: ¹⁹⁷Au, a neutral atom, 0 moves, the tools are back',
     s.z === 79 && s.n === 118 && s.electrons === 79 && s.moves === 0 && s.elapsed === 0 && !s.picking && (await shown(page, 'fire')) && !(await shown(page, 'take-start')),
@@ -737,10 +829,11 @@ try {
   const kept = await read(page);
   check('¹⁹⁷Au + n → ¹⁹⁸Au, one electron off', kept.z === 79 && kept.n === 119 && kept.moves === 1 && kept.electrons === 78, at(kept));
   // the tallest free dock: an ion (with «Нейтралізувати») of a nucleus whose card line takes two rows
+  await advance(page, 0.3); // (the row closes up once «Новий старт» has faded)
   fit = await dockFits();
   off = await offscreen();
-  check('¹⁹⁸Au⁺: «Нейтралізувати» in the place of «Почати знову», «Новий старт» stays; the dock fits',
-    (await shown(page, 'neutral')) && !(await shown(page, 'restart')) && (await shown(page, 'new-start')) && fit.ok && off.length === 0,
+  check('¹⁹⁸Au⁺: «Нейтралізувати» in the place of «Новий старт», «Почати знову» stays; the dock fits',
+    (await shown(page, 'neutral')) && (await shown(page, 'restart')) && !(await shown(page, 'new-start')) && fit.ok && off.length === 0,
     `${fit.detail} ${off.join(', ')}`);
   if (out) await screenshot(page, join(out, 'free-ion.jpg'));
   const beforeReload = await appErrors(page);
@@ -753,6 +846,20 @@ try {
     s.step === 'free' && s.z === kept.z && s.n === kept.n && s.electrons === kept.electrons && s.moves === kept.moves && s.discovered === kept.discovered,
     `${at(s)}, discovered ${s.discovered} (was ${kept.discovered})`);
 
+  // a double press on «Нейтралізувати»: «Новий старт» comes into that slot, and the second click (0.15 s, or
+  // 0.35 s when the row has closed up) neither resets the saved atom to ¹H nor opens the start choice
+  label = 'free neutral ×2';
+  await doublePress(await locate(page, 'neutral'), 0.15);
+  s = await read(page);
+  check('a double press (0.15 s apart): ¹⁹⁸Au, neutral, the same moves, no start choice',
+    s.z === kept.z && s.n === kept.n && s.electrons === s.z && s.moves === kept.moves && !s.picking, at(s));
+  check('…«Новий старт» back in the last slot', (await shown(page, 'new-start')) && !(await shown(page, 'neutral')) && (await shown(page, 'restart')));
+  await pick(page, 'electrons', 'minus', 0.7);
+  await doublePress(await locate(page, 'neutral'), 0.35);
+  s = await read(page);
+  check('a double press (0.35 s apart): ¹⁹⁸Au, neutral, the same moves, no start choice',
+    s.z === kept.z && s.n === kept.n && s.electrons === s.z && s.moves === kept.moves && !s.picking, at(s));
+
   label = 'free start here';
   await clickCell(page, 79, 119);
   s = await read(page);
@@ -764,9 +871,9 @@ try {
   off = await offscreen();
   check('…chart and energy unscrolled, the button on screen, the atom free', fitHere.ok && off.length === 0, `${fitHere.detail} ${off.join(', ')}`);
   if (out) await screenshot(page, join(out, 'free-start-here.jpg'));
-  await click(page, 'new-start');
+  await click(page, 'new-start', 0.7);
   check('…not while the dock’s choice is open', !(await shown(page, 'start-here')));
-  await click(page, 'cancel-start');
+  await click(page, 'cancel-start', 0.7);
   await click(page, 'start-here');
   s = await read(page);
   check('«Почати звідси»: ¹⁹⁸Hg, 0 moves, the pick forgotten',

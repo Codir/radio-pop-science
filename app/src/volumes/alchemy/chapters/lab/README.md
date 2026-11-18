@@ -24,6 +24,7 @@ chapter only plays it and shows it.
 | `parts/dock.ts` | the step UI of all twelve steps: card, projectile choice, electron counter (`shared/count-stepper.ts`), tools, chips, hotspots, callouts, the board; `announce` turns session events into toast / status line / sound |
 | `parts/chart-model.ts` · `parts/nuclide-chart.ts` | the nuclide chart: what it shows (pure) and the widget in both interfaces (WebGL `custom` node and DOM canvas) |
 | `parts/start-picker.ts` | the free lab's «Новий старт»: element and isotope sliders, «Взяти як старт» / «Скасувати» |
+| `parts/press-guard.ts` | a row of buttons that has just changed ignores presses for a moment (no click lands on a newcomer) |
 | `qa/interactions.mjs` · `qa/helpers.mjs` | the browser interaction test (below) |
 | `__tests__/` | node tests: text, session, storage, dock, chart model, start picker, event animations, atom view, manifest |
 
@@ -62,16 +63,29 @@ chapter only plays it and shows it.
   where the quest is about them (`illustrative`: `fission`, `superheavy`, `free`; slowed: `sun`, `star-forge`,
   `uranium-chain`, `superheavy`, `free`); elsewhere they appear once the run has met a fleeting nucleus (⁴H in
   `heavy-hydrogen`) or a fission (²³⁹Pu in `plutonium`), and stay until the next run.
-- **Free lab, charged atom.** In `free` only, while the atom is charged, «Нейтралізувати» takes the place of «Почати
-  знову»: seven buttons would need a fourth action row and the dock would scroll at 1280×720. Restart is one press
-  away after neutralising (or via «Новий старт»). In the quests both buttons are shown.
+- **No button changes place under the pointer right after a click** (final review I-1). The action row has one
+  order in which only the last slot changes: the step's tools, «Почати знову» (always, in every step and state but
+  the free lab's start choice), then «Нейтралізувати» while the atom is charged. In `free` that last slot holds
+  «Новий старт» for a neutral atom and «Нейтралізувати» for a charged one — seven buttons would need a fourth row
+  and the dock would scroll at 1280×720 — so a charged free-lab atom has no «Новий старт» in the dock; the chart's
+  «Почати звідси» still takes a new start then. The dock stands on the bottom of the screen, so a button that comes
+  or goes can still move the rows above it (a row more or less): every button therefore goes through the row's
+  press guard (`parts/press-guard.ts`) — after any button of the row comes or goes, the row ignores presses until
+  0.3 s of engine time after it has settled (a leaving button gives its place back after its 0.25-s fade). A
+  deliberate press after such a change waits ≈ 0.55 s; a dock built anew on a step entry is not held.
+- **A fission keeps the dock still until its fragments hang.** The model splits the nucleus at the click; from
+  then until the fragments hang in the scene (`fx.fission.choosing`, ≈ 2.1 s after a shot) the tools stay where
+  they were, disabled (the platform's disabled state of a button), the projectile choice is disabled and the
+  electron counter stays, inert (its limits close on the count). Only then do the tools give way to the note under
+  the card, the two fragment buttons and «Почати знову»: the fragment buttons never stand where «Вистрілити» was
+  at the click.
 - **The dock fits 1280×720 without scrolling.** So the readouts and the status line live on the board, the card's
   last row («Заряд і зв'язок») is the electron counter's caption and the projectile choice has its caption as a
-  tooltip. While a fission waits for the fragment choice, the tools give way to a note under the card («Оберіть
-  уламок: …» — in the scene or with a button), the two fragment buttons and «Почати знову»; while the free lab's start
-  choice is open, only the choice is offered (two sliders, a note under the card, «Взяти як старт», «Скасувати»).
-  The card is never the dock's last row: the platform's DOM table reaches 2 units below its row, and as the last row
-  it made the dock scroll by 2 px at 1920×1080.
+  tooltip. While the fragments hang, the dock offers the note under the card («Оберіть уламок у сцені або кнопкою
+  нижче»), the two fragment buttons and «Почати знову»; while the free lab's start choice is open, only the choice
+  is offered (two sliders, a note under the card, «Взяти як старт», «Скасувати»). The card is never the dock's last
+  row: the platform's DOM table reaches 2 units below its row, and as the last row it made the dock scroll by 2 px
+  at 1920×1080.
 - **The card's «Ядро» row** reads status · main decay · half-life («Радіоактивне ядро · α-розпад · T½ 704 млн р.»,
   «Стабільне ядро»): the status word is there for a screen reader and for a phone (the plate under the atom is 3D
   text, small on a phone); a hyphenated decay name sits in the first line and «T½ …» is one unbreakable piece, so a
@@ -129,6 +143,8 @@ consequence, the dock fitting 1280×720 unscrolled, the card's «Ядро» row 
 hyphen), the board, the chart (window, goal, trail, a picked cell), the result toast gone on the volume home and the
 map, the
 event animations (the model changes at the click, nothing playing afterwards, a fragment picked in the scene,
-a jump mid-fission, ten presses in one frame, reduced motion), every quest won from the dock, the free lab's new
-start (dock and chart), a reload keeping the free lab and the collection, and a second browser context whose
-`localStorage` throws. A fresh context has empty storage, so the dice fall the same way on every run.
+a jump mid-fission, ten presses in one frame, reduced motion), double presses at one spot («Вистрілити» at ²³⁵U,
+«Нейтралізувати» after a decay and in the free lab: the second click does nothing), the tools greyed out in their
+places while a fission is in flight, every quest won from the dock, the free lab's new start (dock and chart), a
+reload keeping the free lab and the collection, and a second browser context whose `localStorage` throws. A fresh
+context has empty storage, so the dice fall the same way on every run.

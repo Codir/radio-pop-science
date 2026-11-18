@@ -4,17 +4,24 @@
  * hotspots and the board: the nuclide chart, the collection, the readouts and the status line. It also turns the
  * session's events into messages: a toast per event, the status line, a sound.
  *
- * A step shows only the tools its quest allows (the same list `Session.tools` gives: `quests.ts`). While a
- * fission waits for the fragment choice, the tools give way to a note («Оберіть уламок: …» — in the scene or with a
- * button) and the two fragment buttons and «Почати знову».
+ * A step shows only the tools its quest allows (the same list `Session.tools` gives: `quests.ts`).
+ *
+ * No button changes place under the pointer right after a click (final review I-1). The action row keeps one
+ * order in which only the last slot ever changes: the step's tools, «Почати знову» (always there), then one
+ * conditional button — «Нейтралізувати» while the atom is charged; in the free lab the slot holds «Новий старт» for a
+ * neutral atom instead (seven buttons would take a fourth row and make the dock scroll at 1280×720, so a charged
+ * atom there has no «Новий старт»: the chart's «Почати звідси» still takes a new start). A fission splits the
+ * nucleus at the click, but the tools keep their places, disabled, until its fragments hang in the scene
+ * (`fx.fission.choosing`); only then do they give way to a note («Оберіть уламок у сцені або кнопкою нижче»), the
+ * two fragment buttons and «Почати знову». And every button goes through the row's press guard
+ * (`press-guard.ts`): a row that has just changed ignores presses for a moment, so the second click of a
+ * double-click never lands on a newcomer — nor on a button that moved because another one came or went.
  * The free lab adds «Новий старт» (`start-picker.ts`): while its choice is open, only the choice is offered — the
  * tools, the projectile choice, the electron counter, «Нейтралізувати» and «Почати знову» give way to the two
  * sliders, a note, «Взяти як старт» and «Скасувати». Its board adds «Почати звідси» for a natural nuclide picked on
  * the chart. In both choices the note keeps the card from being the dock's last row: the platform's DOM table
  * reaches 2 units below its row (`.dk-table` margin), and as the last row it made the dock scroll by 2 px at
- * 1920×1080.
- * Seven buttons would take a fourth row of the action row and make the dock scroll at 1280×720, so in the free lab
- * «Нейтралізувати» takes the place of «Почати знову» while the atom is charged.
+ * 1920×1080 (for the same reason the electron counter stays, inert, while a fission is in flight).
  *
  * Height at 1280×720 (UI_API §3.1): the dock must not scroll. As the plan orders, the card's last row («Заряд і
  * зв'язок») is the caption of the electron counter and the readouts sit on the board; that was still too tall for
@@ -53,6 +60,7 @@ import { pickedLine, type ChartView } from './chart-model';
 import type { Loaded } from './emitter';
 import type { FissionView } from './fission-view';
 import { createNuclideChart, type ChartFrame, type NuclideChart } from './nuclide-chart';
+import { buttonRow, type ButtonRow } from './press-guard';
 import { FLEETING_DELAY_S, type Session, type SessionEvent } from './session';
 import { endPicking, isNatural, pickerControls, picking } from './start-picker';
 import { cardRows, elapsedText, energyText, eventLine, questDoneLine } from './text';
@@ -116,12 +124,24 @@ const PRIMARY_ORDER = ['fire', 'wait', 'gamma-p'] as const;
 const CAPTION_SIZE = 15;
 
 const pending = (lab: Lab): boolean => lab.session.state.pending !== null;
+/** A fission waits for the fragment choice and its fragments hang in the scene: the fragment buttons are offered. */
+const choosingFragment = (lab: Lab): boolean => pending(lab) && lab.fx.fission.choosing;
+/**
+ * A fission is in flight: the model split the nucleus at the click, the scene still shows the drop. The tools keep
+ * their places, disabled, until the fragments hang.
+ */
+const inFlight = (lab: Lab): boolean => pending(lab) && !lab.fx.fission.choosing;
 /** The tools are on offer: no fragment choice is pending and no new start is being chosen. */
 const playing = (lab: Lab): boolean => !pending(lab) && !picking(lab);
+/** The tools are on screen (usable, or disabled while a fission is in flight). */
+const toolsShown = (lab: Lab): boolean => !picking(lab) && !choosingFragment(lab);
+/** The atom carries a charge. */
+const charged = (lab: Lab): boolean => lab.session.state.electrons !== lab.session.state.z;
 
 /**
  * The electron counter («−  N  +», `shared/count-stepper.ts`) with the card's «Заряд і зв'язок» under it — the
  * charge is what the counter changes. Both interfaces: the WebGL node and the DOM twin show the same caption.
+ * While a fission is in flight it stays (inert: both buttons greyed, its limits closed on the current count).
  */
 function electronCounter(lab: Lab, caption: () => string): Pick<Dock, 'electrons' | 'releaseCounter'> {
   const { session } = lab;
@@ -132,9 +152,9 @@ function electronCounter(lab: Lab, caption: () => string): Pick<Dock, 'electrons
     minus: L.dock.minus,
     plus: L.dock.plus,
     get: () => session.state.electrons,
-    min: () => 0,
-    max: () => maxElectrons(session.state.z),
-    // hidden while a fragment choice is pending (or a new start is chosen); a «+» still held then must not raise
+    min: () => (playing(lab) ? 0 : session.state.electrons),
+    max: () => (playing(lab) ? maxElectrons(session.state.z) : session.state.electrons),
+    // inert while a fragment choice is pending (or a new start is chosen); a «+» still held then must not raise
     // 8 refusals a second
     onStep: (delta) => {
       if (playing(lab)) session.setElectrons(session.state.electrons + delta);
@@ -166,7 +186,7 @@ function electronCounter(lab: Lab, caption: () => string): Pick<Dock, 'electrons
         line.text = shown = text;
         if (view) domKit.setText(view, text);
       },
-      visible: () => playing(lab),
+      visible: () => toolsShown(lab),
     },
     releaseCounter: () => counter.release(),
   };
@@ -359,32 +379,37 @@ function startHere(lab: Lab, dock: Dock): ButtonSpec {
   };
 }
 
+/** Every button of a row through that row's press guard (`press-guard.ts`); other controls as they are. */
+const guarded = (row: ButtonRow) => (c: ControlSpec): ControlSpec => (c.type === 'button' ? row.guard(c) : c);
+
 export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
   const dock = dockOf(lab);
   const { session, atom, fx } = lab;
   const tools = toolsOf(step);
   const projectiles = projectilesOf(step);
   const ready = (): boolean => playing(lab);
+  const shownTools = (): boolean => toolsShown(lab);
+  const flying = (): boolean => inFlight(lab);
   const choosing = (): boolean => picking(lab);
-  /** «Нейтралізувати» is on offer: the tools are, and the atom is charged. */
-  const neutralising = (): boolean => ready() && session.state.electrons !== session.state.z;
+  const fragments = (): boolean => choosingFragment(lab) && !choosing();
   const projectile = (): ProjectileId => chosenProjectile(lab, step)!;
 
+  // the action row, in its one order (see the header): the tools, the fragment buttons in their place while the
+  // fragments hang, «Почати знову», then the last slot — «Нейтралізувати» (in the free lab it shares the slot
+  // with «Новий старт», which `pickerControls` adds after it)
   const buttons: ButtonSpec[] = [];
-  const button = (id: string, label: string, onClick: () => void, visible: () => boolean): void => {
-    buttons.push({ type: 'button', id, label, onClick, visible });
+  const button = (id: string, label: string, onClick: () => void, visible: () => boolean, disabled?: () => boolean): void => {
+    buttons.push({ type: 'button', id, label, onClick, visible, ...(disabled ? { disabled } : {}) });
   };
-  if (projectiles.length > 0) button('fire', L.tools.fire, () => session.fire(projectile()), ready);
-  if (tools.includes('gamma-n')) button('gamma-n', L.tools.gammaN, () => session.knock('n'), ready);
-  if (tools.includes('gamma-p')) button('gamma-p', L.tools.gammaP, () => session.knock('p'), ready);
-  if (tools.includes('wait')) button('wait', L.tools.wait, () => session.wait(), ready);
-  button('neutral', L.tools.neutral, () => session.neutralise(), neutralising);
-  button('pick-heavy', L.fission.heavy, () => session.pickFragment('heavy'), () => pending(lab) && !choosing());
-  button('pick-light', L.fission.light, () => session.pickFragment('light'), () => pending(lab) && !choosing());
-  // the free lab's action row holds six buttons at 1280×720 (three rows; a fourth makes the dock scroll): there
-  // «Нейтралізувати» takes the place of «Почати знову» while it is on offer
-  const restartShown = step === 'free' ? () => !choosing() && !neutralising() : () => !choosing();
-  button('restart', L.tools.restart, () => session.restart(), restartShown);
+  const tool = (id: string, label: string, onClick: () => void): void => button(id, label, onClick, shownTools, flying);
+  if (projectiles.length > 0) tool('fire', L.tools.fire, () => session.fire(projectile()));
+  if (tools.includes('gamma-n')) tool('gamma-n', L.tools.gammaN, () => session.knock('n'));
+  if (tools.includes('gamma-p')) tool('gamma-p', L.tools.gammaP, () => session.knock('p'));
+  if (tools.includes('wait')) tool('wait', L.tools.wait, () => session.wait());
+  button('pick-heavy', L.fission.heavy, () => session.pickFragment('heavy'), fragments);
+  button('pick-light', L.fission.light, () => session.pickFragment('light'), fragments);
+  button('restart', L.tools.restart, () => session.restart(), () => !choosing());
+  button('neutral', L.tools.neutral, () => session.neutralise(), () => ready() && charged(lab));
   const primary = PRIMARY_ORDER.find((id) => buttons.some((b) => b.id === id));
   for (const b of buttons) if (b.id === primary) b.primary = true;
 
@@ -396,16 +421,17 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
       hint: L.dock.projectile,
       items: projectiles.map((id) => ({ id, label: PROJECTILES.find((p) => p.id === id)!.symbol })),
       value: projectiles[0],
-      visible: ready,
+      visible: shownTools,
+      disabled: flying,
     });
   }
   controls.push(
     dock.electrons,
-    // while a fission waits: what to do, under the card (never the card as the dock's last row, see the header)
-    { type: 'note', id: 'fragment-hint', text: L.fission.hint, icon: 'info', color: 'mist', visible: () => pending(lab) && !choosing() },
+    // while the fragments hang: what to do, under the card (never the card as the dock's last row, see the header)
+    { type: 'note', id: 'fragment-hint', text: L.fission.hint, icon: 'info', color: 'mist', visible: fragments },
     ...buttons,
   );
-  // the free lab: «Новий старт» after «Почати знову»; its sliders go to the top of the dock (UI_API §3)
+  // the free lab: «Новий старт» in the last slot; its sliders go to the top of the dock (UI_API §3)
   if (step === 'free') controls.push(...pickerControls(lab));
 
   const HOTSPOTS: Partial<Record<StepId, HotspotSpec[]>> = {
@@ -425,7 +451,7 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
     visible: () => fx.fission.choosing,
   }));
   return {
-    controls,
+    controls: controls.map(guarded(buttonRow(lab.ctx.clock))),
     board: {
       title: L.chart.title,
       size: 'md',
@@ -454,8 +480,8 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
           color: () => TONE_COLOR[dock.status?.tone ?? 'info'],
           visible: () => dock.status !== null,
         },
-        // (a board shows its buttons last)
-        ...(step === 'free' ? [startHere(lab, dock)] : []),
+        // (a board shows its buttons last, in a row of their own)
+        ...(step === 'free' ? [startHere(lab, dock)] : []).map(guarded(buttonRow(lab.ctx.clock))),
       ],
     },
     honesty: honestyOf(step, dock),

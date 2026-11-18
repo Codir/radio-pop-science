@@ -1,10 +1,11 @@
 /**
  * The start picker of the free lab (plan decision 11): «Новий старт» turns the dock into a choice of a new start —
  * two sliders, the element (the 84 that occur in nature) and one of its natural isotopes with its share in
- * nature, then «Взяти як старт» or «Скасувати». While the choice is open the dock offers nothing else (`dock.ts`
- * hides the tools, the projectile choice, the electron counter, «Нейтралізувати» and «Почати знову»); the card and
- * the board stay. A take is a new run from that nuclide (`Session.startFrom`), the same as «Почати звідси» on the
- * board for a natural nuclide picked on the chart.
+ * nature, then «Взяти як старт» or «Скасувати». «Новий старт» is the last button of the action row and is offered
+ * for a neutral atom; a charged one has «Нейтралізувати» in that place (`dock.ts`). While the choice is open the
+ * dock offers nothing else (`dock.ts` hides the tools, the projectile choice, the electron counter,
+ * «Нейтралізувати» and «Почати знову»); the card and the board stay. A take is a new run from that nuclide
+ * (`Session.startFrom`), the same as «Почати звідси» on the board for a natural nuclide picked on the chart.
  *
  * The choice lasts one visit and is never saved: «Скасувати» and every new run (an entry of a step, «Почати
  * знову», a take — the dock's `reset`) close it. It opens on the current nuclide when nature has it, else on ¹H;
@@ -166,11 +167,12 @@ export function pickerControls(lab: Lab): readonly ControlSpec[] {
     },
     { type: 'note', id: 'start-hint', text: L.free.hint, icon: 'info', color: 'mist', visible: on },
     {
+      // the last slot of the action row, shared with «Нейтралізувати» (`dock.ts`): a neutral atom only
       type: 'button',
       id: 'new-start',
       label: L.free.newStart,
       onClick: openChoice,
-      visible: () => !on() && session.state.pending === null,
+      visible: () => !on() && session.state.pending === null && session.state.electrons === session.state.z,
     },
     { type: 'button', id: 'take-start', label: L.free.take, onClick: take, visible: on },
     { type: 'button', id: 'cancel-start', label: L.free.cancel, onClick: cancel, visible: on },

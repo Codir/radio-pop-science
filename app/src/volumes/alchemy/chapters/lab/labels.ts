@@ -28,8 +28,11 @@ export const L = {
   fission: {
     heavy: doc('fission', 'Продовжити з важким уламком'),
     light: doc('fission', 'Продовжити з легким уламком'),
-    /** The dock's note while a fission waits for the choice: the fragment is picked in the scene or with a button. */
-    hint: 'Оберіть уламок: клацніть його в сцені або натисніть кнопку нижче',
+    /**
+     * The dock's note while the fragments hang: the fragment is picked in the scene or with a button (no «клацніть»:
+     * on a touch screen it is a tap).
+     */
+    hint: 'Оберіть уламок у сцені або кнопкою нижче',
   },
   /**
    * The nuclide chart on the board (`parts/nuclide-chart.ts`, `parts/chart-model.ts`): its title, the tooltip,
