@@ -63,16 +63,20 @@ chapter only plays it and shows it.
   where the quest is about them (`illustrative`: `fission`, `superheavy`, `free`; slowed: `sun`, `star-forge`,
   `uranium-chain`, `superheavy`, `free`); elsewhere they appear once the run has met a fleeting nucleus (⁴H in
   `heavy-hydrogen`) or a fission (²³⁹Pu in `plutonium`), and stay until the next run.
-- **No button changes place under the pointer right after a click** (final review I-1). The action row has one
-  order in which only the last slot changes: the step's tools, «Почати знову» (always, in every step and state but
-  the free lab's start choice), then «Нейтралізувати» while the atom is charged. In `free` that last slot holds
-  «Новий старт» for a neutral atom and «Нейтралізувати» for a charged one — seven buttons would need a fourth row
-  and the dock would scroll at 1280×720 — so a charged free-lab atom has no «Новий старт» in the dock; the chart's
-  «Почати звідси» still takes a new start then. The dock stands on the bottom of the screen, so a button that comes
-  or goes can still move the rows above it (a row more or less): every button therefore goes through the row's
-  press guard (`parts/press-guard.ts`) — after any button of the row comes or goes, the row ignores presses until
-  0.3 s of engine time after it has settled (a leaving button gives its place back after its 0.25-s fade). A
-  deliberate press after such a change waits ≈ 0.55 s; a dock built anew on a step entry is not held.
+- **No button changes place under the pointer right after a click** (final review I-1). The dock stands on the
+  bottom of the screen, so a button that comes or goes moves every row above it (a row more or less). The action row
+  therefore has one order — the step's tools, «Почати знову» (always, in every step and state but the free lab's
+  start choice, plan decision 11), then the last slot — and in a quest it never gains or loses a button outside a
+  fission: «Нейтралізувати» always stands in the last slot, disabled while the atom is neutral, active while it is
+  charged. Ordinary moves change no row, so rapid presses of a tool all count. In `free` the last slot holds «Новий
+  старт» for a neutral atom and «Нейтралізувати» for a charged one — seven buttons would need a fourth row and the
+  dock would scroll at 1280×720 — so a charged free-lab atom has no «Новий старт» in the dock (the chart's «Почати
+  звідси» still takes a new start); while the slot swaps, the leaving button keeps its room for its 0.25-s fade, so
+  for that moment the row shows a fourth line. Where a row does change (the fragment buttons, the free lab's last
+  slot, its start choice), every button goes through the row's press guard (`parts/press-guard.ts`): after any
+  button of the row comes or goes, the row ignores presses until 0.3 s of engine time after it has settled (a
+  leaving button gives its place back after its fade); a deliberate press then waits ≈ 0.55 s. A dock built anew on
+  a step entry is not held.
 - **A fission keeps the dock still until its fragments hang.** The model splits the nucleus at the click; from
   then until the fragments hang in the scene (`fx.fission.choosing`, ≈ 2.1 s after a shot) the tools stay where
   they were, disabled (the platform's disabled state of a button), the projectile choice is disabled and the
@@ -156,7 +160,7 @@ hyphen), the board, the chart (window, goal, trail, a picked cell), the result t
 map, the game holding under the journey map (⁸Be keeps its countdown for 3 s there), the
 event animations (the model changes at the click, nothing playing afterwards, a fragment picked in the scene,
 a jump mid-fission, ten presses in one frame, reduced motion), double presses at one spot («Вистрілити» at ²³⁵U,
-«Нейтралізувати» after a decay and in the free lab: the second click does nothing), the tools greyed out in their
-places while a fission is in flight, every quest won from the dock, the free lab's new start (dock and chart), a
+«Нейтралізувати» after a decay and in the free lab: the second click does nothing), a quest's row in the same
+place for a neutral and a charged atom, the tools greyed out in their places while a fission is in flight, every quest won from the dock, the free lab's new start (dock and chart), a
 reload keeping the free lab and the collection, and a second browser context whose `localStorage` throws. A fresh
 context has empty storage, so the dice fall the same way on every run.

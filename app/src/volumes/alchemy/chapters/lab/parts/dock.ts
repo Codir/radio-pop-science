@@ -6,16 +6,18 @@
  *
  * A step shows only the tools its quest allows (the same list `Session.tools` gives: `quests.ts`).
  *
- * No button changes place under the pointer right after a click (final review I-1). The action row keeps one
- * order in which only the last slot ever changes: the step's tools, «Почати знову» (always there), then one
- * conditional button — «Нейтралізувати» while the atom is charged; in the free lab the slot holds «Новий старт» for a
- * neutral atom instead (seven buttons would take a fourth row and make the dock scroll at 1280×720, so a charged
- * atom there has no «Новий старт»: the chart's «Почати звідси» still takes a new start). A fission splits the
- * nucleus at the click, but the tools keep their places, disabled, until its fragments hang in the scene
- * (`fx.fission.choosing`); only then do they give way to a note («Оберіть уламок у сцені або кнопкою нижче»), the
- * two fragment buttons and «Почати знову». And every button goes through the row's press guard
- * (`press-guard.ts`): a row that has just changed ignores presses for a moment, so the second click of a
- * double-click never lands on a newcomer — nor on a button that moved because another one came or went.
+ * No button changes place under the pointer right after a click (final review I-1). The dock stands on the bottom
+ * of the screen, so a button that comes or goes moves every row above it; the action row therefore keeps one order
+ * — the step's tools, «Почати знову» (always there), then the last slot — and in a quest it never gains or loses a
+ * button outside a fission: «Нейтралізувати» always stands in the last slot, disabled while the atom is neutral. In
+ * the free lab the last slot holds «Новий старт» for a neutral atom and «Нейтралізувати» for a charged one (seven
+ * buttons would take a fourth row and make the dock scroll at 1280×720, so a charged atom there has no «Новий
+ * старт»: the chart's «Почати звідси» still takes a new start). A fission splits the nucleus at the click, but the
+ * tools keep their places, disabled, until its fragments hang in the scene (`fx.fission.choosing`); only then do
+ * they give way to a note («Оберіть уламок у сцені або кнопкою нижче») and the two fragment buttons. Where a row
+ * really changes (the fragment buttons, the free lab's last slot, its start choice) every button goes through the
+ * row's press guard (`press-guard.ts`): a row that has just changed ignores presses for a moment, so the second
+ * click of a double-click never lands on a newcomer — nor on a button that moved because another one came or went.
  * The free lab adds «Новий старт» (`start-picker.ts`): while its choice is open, only the choice is offered — the
  * tools, the projectile choice, the electron counter, «Нейтралізувати» and «Почати знову» give way to the two
  * sliders, a note, «Взяти як старт» and «Скасувати». Its board adds «Почати звідси» for a natural nuclide picked on
@@ -403,8 +405,9 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
   const projectile = (): ProjectileId => chosenProjectile(lab, step)!;
 
   // the action row, in its one order (see the header): the tools, the fragment buttons in their place while the
-  // fragments hang, «Почати знову», then the last slot — «Нейтралізувати» (in the free lab it shares the slot
-  // with «Новий старт», which `pickerControls` adds after it)
+  // fragments hang, «Почати знову», then the last slot — «Нейтралізувати»: in a quest always there, active only for
+  // a charged atom; in the free lab only for a charged atom, sharing the slot with «Новий старт» (`pickerControls`
+  // adds it after)
   const buttons: ButtonSpec[] = [];
   const button = (id: string, label: string, onClick: () => void, visible: () => boolean, disabled?: () => boolean): void => {
     buttons.push({ type: 'button', id, label, onClick, visible, ...(disabled ? { disabled } : {}) });
@@ -417,7 +420,9 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
   button('pick-heavy', L.fission.heavy, () => session.pickFragment('heavy'), fragments);
   button('pick-light', L.fission.light, () => session.pickFragment('light'), fragments);
   button('restart', L.tools.restart, () => session.restart(), () => !choosing());
-  button('neutral', L.tools.neutral, () => session.neutralise(), () => ready() && charged(lab));
+  const neutralising = (): boolean => ready() && charged(lab);
+  if (step === 'free') button('neutral', L.tools.neutral, () => session.neutralise(), neutralising);
+  else button('neutral', L.tools.neutral, () => session.neutralise(), () => !choosing(), () => !neutralising());
   const primary = PRIMARY_ORDER.find((id) => buttons.some((b) => b.id === id));
   for (const b of buttons) if (b.id === primary) b.primary = true;
 

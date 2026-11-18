@@ -14,7 +14,7 @@ import { L } from '../labels';
 import type { AtomView } from '../parts/atom-view';
 import { announce, chartState, dismissWhenLeft, readerAway, stepSpec, type Lab } from '../parts/dock';
 import { Session } from '../parts/session';
-import { NATURAL_Z } from '../parts/start-picker';
+import { NATURAL_Z, picking } from '../parts/start-picker';
 
 interface Toast { readonly text: string; readonly tone?: string; readonly icon?: string; hidden: boolean }
 
@@ -234,18 +234,18 @@ describe('lab dock', () => {
     const spec = specs.fission;
     const shownBody = (): string[] => (spec.controls ?? []).filter((c) => c.type !== 'button' && holds(c)).map((c) => c.id);
     session.enter('fission');
-    expect(shownButtons(spec)).toEqual(['fire', 'wait', 'restart']);
-    expect(liveButtons(spec)).toEqual(['fire', 'wait', 'restart']);
+    expect(shownButtons(spec)).toEqual(['fire', 'wait', 'restart', 'neutral']);
+    expect(liveButtons(spec)).toEqual(['fire', 'wait', 'restart']); // (a neutral atom: «Нейтралізувати» greyed out)
     press('fission', 'fire');
     expect(session.state.pending).not.toBeNull();
     // in flight: the same buttons in the same places, the tools greyed out, «Почати знову» still live; no fragment
     // button yet, and the dock's body as before (the counter stays, inert)
-    expect(shownButtons(spec)).toEqual(['fire', 'wait', 'restart']);
+    expect(shownButtons(spec)).toEqual(['fire', 'wait', 'restart', 'neutral']);
     expect(liveButtons(spec)).toEqual(['restart']);
     expect(shownBody()).toEqual(['card', 'electrons']);
     // the fragments hang in the scene: now the tools give way to the note under the card and the two buttons
     fission.choosing = true;
-    expect(shownButtons(spec)).toEqual(['pick-heavy', 'pick-light', 'restart']);
+    expect(shownButtons(spec)).toEqual(['pick-heavy', 'pick-light', 'restart', 'neutral']);
     expect(liveButtons(spec)).toEqual(['pick-heavy', 'pick-light', 'restart']);
     expect(shownBody()).toEqual(['card', 'fragment-hint']); // (the card is never the last row of the dock)
     expect((control(spec, 'fragment-hint') as { text: string }).text).toBe(L.fission.hint);
@@ -281,62 +281,83 @@ describe('lab dock', () => {
     expect([holds(choice), holds(counter)]).toEqual([false, false]);
   });
 
-  it('keeps one order in which only the last slot changes, in every step', () => {
+  it('keeps one order; a quest row never changes with the charge, the free lab swaps only its last slot', () => {
     const { session, specs } = makeLab();
+    const neutral = (step: StepId): ButtonSpec => buttons(specs[step]).find((b) => b.id === 'neutral')!;
     for (const step of STEP_IDS) {
       session.enter(step);
-      const neutral = shownButtons(specs[step]);
+      const plain = shownButtons(specs[step]);
+      const plainOff = off(neutral(step));
       session.setElectrons(0); // a charged atom (every start has at least one electron)
-      const charged = shownButtons(specs[step]);
-      // the tools, «Почати знову», then «Новий старт» (free lab) or nothing for a neutral atom…
-      expect(neutral, step).toEqual([...toolIds(step), 'restart', ...(step === 'free' ? ['new-start'] : [])]);
-      // …and «Нейтралізувати» in that last slot for a charged one
-      expect(charged, step).toEqual([...toolIds(step), 'restart', 'neutral']);
-      expect(charged.slice(0, -1), step).toEqual(neutral.slice(0, toolIds(step).length + 1));
+      const ion = shownButtons(specs[step]);
+      const ionOff = off(neutral(step));
+      if (step === 'free') {
+        // the tools, «Почати знову», then «Новий старт» for a neutral atom, «Нейтралізувати» for a charged one
+        expect(plain, step).toEqual([...toolIds(step), 'restart', 'new-start']);
+        expect(ion, step).toEqual([...toolIds(step), 'restart', 'neutral']);
+      } else {
+        // the same buttons for a neutral and a charged atom; «Нейтралізувати» greyed out exactly at zero charge
+        expect(plain, step).toEqual([...toolIds(step), 'restart', 'neutral']);
+        expect(ion, step).toEqual(plain);
+        expect([plainOff, ionOff], step).toEqual([true, false]);
+      }
     }
     // the free lab never needs more than six buttons: three rows of the action row at 1280×720
     session.enter('free');
     expect(shownButtons(specs.free)).toHaveLength(6);
   });
 
-  it('shows «Нейтралізувати» only while the atom is charged', () => {
+  it('makes «Нейтралізувати» active exactly while the atom is charged (a quest), shows it only then (the free lab)', () => {
     const { session, specs, press } = makeLab();
+    const spec = specs['heavy-hydrogen'];
+    const neutral = buttons(spec).find((b) => b.id === 'neutral')!;
     session.enter('heavy-hydrogen');
-    expect(shownButtons(specs['heavy-hydrogen'])).not.toContain('neutral');
+    expect([holds(neutral), off(neutral)]).toEqual([true, true]);
     session.setElectrons(0);
-    expect(shownButtons(specs['heavy-hydrogen'])).toContain('neutral');
+    expect([holds(neutral), off(neutral)]).toEqual([true, false]);
+    session.setElectrons(2); // an anion: charged too
+    expect(off(neutral)).toBe(false);
     press('heavy-hydrogen', 'neutral');
     expect(session.state).toMatchObject({ electrons: 1, moves: 0 });
-    expect(shownButtons(specs['heavy-hydrogen'])).not.toContain('neutral');
+    expect([holds(neutral), off(neutral)]).toEqual([true, true]);
+    session.enter('free');
+    expect(shownButtons(specs.free)).not.toContain('neutral');
+    session.setElectrons(0);
+    expect(shownButtons(specs.free)).toContain('neutral');
   });
 
-  it('ignores the second click of a double-click: a button that came, or moved because another one went', () => {
-    const { session, specs, frame, press } = makeLab();
-    const spec = specs['uranium-chain'];
-    const click = (id: string): void => buttons(spec).find((b) => b.id === id)!.onClick();
+  it('counts every deliberate press in a quest (its row never changes) and guards the rows that do change', () => {
+    const { lab, session, specs, frame, press } = makeLab();
+    const click = (step: StepId, id: string): void => buttons(specs[step]).find((b) => b.id === id)!.onClick();
+    // uranium-chain: decays turn the atom into an ion and back; the row stays, so quick presses all count
     session.enter('uranium-chain');
     frame('uranium-chain');
-    press('uranium-chain', 'wait'); // ²³⁸U → ²³⁴Th: α leaves two electrons too many, an anion
-    expect(session.state).toMatchObject({ z: 90, n: 144, moves: 1 });
-    expect(session.state.electrons).not.toBe(90);
-    // «Нейтралізувати» comes into the last slot (the pointer may now rest on it)…
-    frame('uranium-chain');
-    frame('uranium-chain', 0.15);
-    click('neutral'); // …0.15 s after it came: ignored
-    expect(session.state.electrons).not.toBe(90);
-    frame('uranium-chain', 0.2);
-    click('neutral'); // 0.35 s: armed
-    expect(session.state).toMatchObject({ electrons: 90, moves: 1 });
-    // it goes; when its fade ends the row closes up and «Чекати на розпад» moves under the pointer
-    frame('uranium-chain');
-    frame('uranium-chain', 0.15);
-    click('wait');
-    frame('uranium-chain', 0.2);
-    click('wait'); // the rows closed up 0.25 s after it went: still settling
-    expect(session.state).toMatchObject({ z: 90, n: 144, electrons: 90, moves: 1 });
-    frame('uranium-chain', 0.25);
-    click('wait'); // 0.3 s after the row settled: a deliberate press works
-    expect(session.state.moves).toBe(2);
+    for (let i = 0; i < 3; i++) {
+      frame('uranium-chain', 0.05);
+      click('uranium-chain', 'wait');
+    }
+    expect(session.state).toMatchObject({ z: 92, n: 142, moves: 3 }); // ²³⁴U, a cation
+    frame('uranium-chain', 0.05);
+    click('uranium-chain', 'neutral');
+    expect(session.state.electrons).toBe(92);
+    frame('uranium-chain', 0.05);
+    click('uranium-chain', 'neutral'); // the second press of a double-click: the same button, now greyed out
+    expect(session.state).toMatchObject({ z: 92, n: 142, electrons: 92, moves: 3 });
+    // the free lab: «Нейтралізувати» goes and «Новий старт» takes its slot — a press there waits for the row
+    session.enter('free');
+    session.setElectrons(0);
+    frame('free');
+    press('free', 'neutral');
+    expect(session.state.electrons).toBe(1);
+    frame('free');
+    frame('free', 0.15);
+    click('free', 'new-start'); // 0.15 s: «Новий старт» has only just come
+    frame('free', 0.2);
+    click('free', 'new-start'); // 0.35 s: the row closed up 0.25 s after «Нейтралізувати» went: still settling
+    expect(picking(lab)).toBe(false);
+    frame('free', 0.25);
+    click('free', 'new-start'); // 0.3 s after the row settled: a deliberate press works
+    expect(picking(lab)).toBe(true);
   });
 
   it('moves the charge row of the card under the electron counter and reads the board', () => {

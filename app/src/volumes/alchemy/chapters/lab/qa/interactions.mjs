@@ -13,9 +13,11 @@
 // browser context keeps its storage) and finally open the chapter in a second context whose `localStorage`
 // throws. The model changes at the click; the status line, the toasts and the chips speak when the scene shows
 // the change (a shot reaches the nucleus ≈ 0.45 s later), so checks of those give the clock time to get there.
-// A row of buttons that has just changed ignores presses until 0.3 s after it has settled (a button that goes
-// gives its place back after a 0.25-s fade: `parts/press-guard.ts`), so a deliberate press after such a change
-// waits 0.7 s; the «×2» checks press twice at one spot on purpose.
+// A quest's action row never gains or loses a button outside a fission («Нейтралізувати» stays, greyed out for a
+// neutral atom). Where a row does change (the fragment buttons, the free lab's last slot and start choice), it
+// ignores presses until 0.3 s after it has settled (a button that goes gives its place back after a 0.25-s fade:
+// `parts/press-guard.ts`), so a deliberate press after such a change waits 0.7 s; the «×2» checks press twice at
+// one spot on purpose.
 // Frozen engine clock (`?freeze`); a fresh browser context has empty storage, so the dice fall the same way on
 // every run.
 // Exit code 1 if any check fails or the console reports an error or warning.
@@ -260,6 +262,16 @@ const samePlace = (a, b) => a !== null && b !== null && ['x', 'y', 'w', 'h'].eve
 const boxText = (b) => (b ? `${b.x.toFixed(0)},${b.y.toFixed(0)}` : '—');
 
 /**
+ * Where «Чекати на розпад» and «Почати знову» stand, measured with the pointer parked in a corner and the hover
+ * settled (a hovered WebGL button lifts toward the viewer, which shifts its projected box by a pixel).
+ */
+async function quietRow() {
+  await page.mouse.move(1, 1);
+  await advance(page, 0.25);
+  return { wait: await box(page, 'ctl-wait'), restart: await box(page, 'ctl-restart') };
+}
+
+/**
  * DOM interface: whether each button of `ids` is disabled (`<button disabled>`; a greyed-out button is not «on
  * screen» for `__ui`, its opacity is 0.38); the WebGL HUD has no such hook (null).
  */
@@ -381,18 +393,19 @@ try {
   s = await read(page);
   check('fire, wait → ¹⁹⁷Au with 79 electrons', s.z === 79 && s.n === 118 && s.electrons === 79 && s.done, at(s));
 
-  // 3 — electrons are not moves; «Нейтралізувати» appears with a charge
+  // 3 — electrons are not moves; «Нейтралізувати» is active with a charge (greyed out, but in its place, without:
+  // `__ui` counts a greyed-out button as not on screen; the DOM button tells it is disabled)
   label = '3 electrons';
-  check('no «Нейтралізувати» on a neutral atom', !(await shown(page, 'neutral')));
+  check('«Нейтралізувати» greyed out on a neutral atom (DOM: disabled)',
+    !(await shown(page, 'neutral')) && (await disabledButtons(['neutral']))?.[0] !== false);
   await pick(page, 'electrons', 'minus');
   s = await read(page);
   check('«−» takes one electron, no move', s.electrons === 78 && s.moves === 2, at(s));
-  check('«Нейтралізувати» appears', await shown(page, 'neutral'));
-  // (the row closes up when it has faded: the next press waits for that — `parts/press-guard.ts`)
-  await click(page, 'neutral', 0.7);
+  check('«Нейтралізувати» becomes active', await shown(page, 'neutral'));
+  await click(page, 'neutral');
   s = await read(page);
   check('«Нейтралізувати» gives 79 back, no move', s.electrons === 79 && s.moves === 2, at(s));
-  check('…and hides again', !(await shown(page, 'neutral')));
+  check('…and is greyed out again', !(await shown(page, 'neutral')) && (await disabledButtons(['neutral']))?.[0] !== false);
 
   // 4 — restart keeps the best
   label = '4 restart';
@@ -406,8 +419,7 @@ try {
   await click(page, 'fire');
   s = await read(page);
   check('⁸Be with a running countdown', s.z === 4 && s.n === 4 && s.countdown !== null, `${at(s)}, countdown ${s.countdown}`);
-  // (2.4 s: the neutral ⁴He sends «Нейтралізувати» away, and the row settles before «Почати знову» below)
-  await advance(page, 2.4);
+  await advance(page, 2.2);
   s = await read(page);
   check('…falls back to ⁴He, still 1 move', s.z === 2 && s.n === 2 && s.moves === 1, at(s));
 
@@ -426,7 +438,7 @@ try {
   // 5c — the game holds while the reader is away: ⁸Be, the journey map for 3 s of engine time, back → still ⁸Be
   // with its countdown where it was; then it runs on
   label = '5c away';
-  await click(page, 'restart', 0.7); // (still in `star-forge`)
+  await click(page, 'restart'); // (still in `star-forge`)
   await click(page, 'fire', 0.5);
   const beforeMap = await read(page);
   await page.evaluate(() => window.__ui.open('map'));
@@ -445,7 +457,7 @@ try {
 
   // 6 — leaving a step mid-countdown: the new step starts clean and the old timer never fires (Review Focus 3)
   label = '6 jump mid-countdown';
-  await click(page, 'restart', 0.7); // (still in `star-forge`: back to ⁴He)
+  await click(page, 'restart');
   await click(page, 'fire');
   await page.evaluate(() => {
     location.hash = '#/alchemy/lab/uranium-chain';
@@ -516,31 +528,37 @@ try {
   s = await read(page);
   check('…until a deliberate pick: ⁹²Kr', !s.pending && s.z === 36 && s.n === 56 && s.moves === 1, at(s));
 
-  // 8 — five «wait» presses in one frame, while no button comes or goes: five decays, each counted once (Review
-  // Focus 2). From the cation ²³⁴U every α leaves the atom charged, so «Нейтралізувати» stays and nothing moves
+  // 8 — five «wait» presses in one frame: five decays, each counted once (Review Focus 2); the quest's row stays
+  // put as the atom turns into an ion and back, so the press guard holds none of them
   label = '8 wait ×5';
   await enter(page, 'uranium-chain');
-  for (let i = 0; i < 3; i++) await click(page, 'wait', 1);
-  s = await read(page);
-  check('three decays: ²³⁴U, charged', s.z === 92 && s.n === 142 && s.moves === 3 && s.electrons !== s.z, at(s));
   for (let i = 0; i < 5; i++) await click(page, 'wait', 0);
   s = await read(page);
-  check('five more in one frame: ²¹⁴Pb in 8 moves', s.z === 82 && s.n === 132 && s.moves === 8, at(s));
+  check('five decays: ²²⁶Ra in 5 moves', s.z === 88 && s.n === 138 && s.moves === 5, at(s));
   await advance(page, 0.5);
   const quick = await appErrors(page);
   check('console clean', quick.length === 0, errorsText(quick));
 
-  // 8b — a double press on «Нейтралізувати» after a decay that left an ion: the second click must not restart the
-  // run nor wait for a decay — at 0.15 s the button is still fading in place, at 0.35 s the row has closed up and
-  // «Чекати на розпад» has dropped under the pointer
+  // 8b — the quest's row stays put whatever the charge, and a double press on «Нейтралізувати» after a decay that
+  // left an ion lands twice on that same button, greyed out after the first press: no restart, no decay
   label = '8b neutral ×2';
-  await click(page, 'restart', 0.7); // (still in `uranium-chain`: back to ²³⁸U)
+  await click(page, 'restart'); // (still in `uranium-chain`: back to ²³⁸U)
+  const rowNeutral = await quietRow();
+  check('a neutral atom: «Нейтралізувати» greyed out in the last slot (DOM: disabled)',
+    !(await shown(page, 'neutral')) && (await disabledButtons(['neutral']))?.[0] !== false);
+  if (out) await screenshot(page, join(out, 'dock-uranium-chain-neutral.jpg'));
   await click(page, 'wait', 1);
   const ion = await read(page);
-  check('²³⁸U → ²³⁴Th: an ion, «Нейтралізувати» on offer', ion.moves === 1 && ion.electrons !== ion.z && (await shown(page, 'neutral')), at(ion));
+  const rowIon = await quietRow();
+  check('²³⁸U → ²³⁴Th: an ion, «Нейтралізувати» active; «Чекати на розпад» and «Почати знову» where they were',
+    ion.moves === 1 && ion.electrons !== ion.z && (await shown(page, 'neutral')) && samePlace(rowNeutral.wait, rowIon.wait) &&
+      samePlace(rowNeutral.restart, rowIon.restart),
+    `${at(ion)}; wait ${boxText(rowNeutral.wait)} → ${boxText(rowIon.wait)}, restart ${boxText(rowNeutral.restart)} → ${boxText(rowIon.restart)}`);
+  if (out) await screenshot(page, join(out, 'dock-uranium-chain-ion.jpg'));
   await doublePress(await locate(page, 'neutral'), 0.15);
   s = await read(page);
-  check('a double press (0.15 s apart): a neutral atom, the same nuclide and moves', s.electrons === s.z && s.z === ion.z && s.n === ion.n && s.moves === ion.moves, at(s));
+  check('a double press (0.15 s apart): a neutral atom, the same nuclide and moves, the row in place',
+    s.electrons === s.z && s.z === ion.z && s.n === ion.n && s.moves === ion.moves && samePlace(rowNeutral.wait, (await quietRow()).wait), at(s));
   await click(page, 'wait', 1);
   const ion2 = await read(page);
   check('²³⁴Th → ²³⁴Pa: charged again', ion2.moves === 2 && ion2.electrons !== ion2.z && (await shown(page, 'neutral')), at(ion2));
