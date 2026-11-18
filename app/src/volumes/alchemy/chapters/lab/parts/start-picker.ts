@@ -17,6 +17,7 @@
  * one-value range and a disabled slider: a fixed caption, and the dock keeps its height while the element slider
  * is dragged across it.
  */
+import { plural } from '@/content';
 import type { ControlSpec } from '@/hud';
 import { elementByZ, elementName, getNuclide, naturalNuclides, nuclideKey, nuclideSymbol } from '@alchemy/sim/core';
 import type { Nuclide, NuclideRef } from '@alchemy/sim/core';
@@ -35,6 +36,9 @@ for (const x of NATURAL) {
 
 /** The 84 elements that have a nuclide in nature, by Z (the element slider's values are indices into it). */
 export const NATURAL_Z: readonly number[] = [...BY_Z.keys()];
+
+/** The element slider's tooltip, counted from the data: «84 елементи, що трапляються в природі». */
+export const ELEMENT_HINT = `${NATURAL_Z.length} ${plural(NATURAL_Z.length, L.free.elementForms.split('|') as [string, string, string])}, ${L.free.elementHint}`;
 
 /** The natural isotopes of element `z`, by A; none for an element nature does not have (Tc, Pm, Z > 92). */
 export function naturalIsotopes(z: number): readonly Nuclide[] {
@@ -142,7 +146,7 @@ export function pickerControls(lab: Lab): readonly ControlSpec[] {
       type: 'slider',
       id: 'pick-element',
       label: L.free.element,
-      hint: L.free.elementHint,
+      hint: ELEMENT_HINT,
       min: 0,
       max: NATURAL_Z.length - 1,
       step: 1,

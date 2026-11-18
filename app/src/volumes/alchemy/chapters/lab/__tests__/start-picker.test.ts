@@ -7,7 +7,8 @@ import { L } from '../labels';
 import type { Lab } from '../parts/dock';
 import { Session } from '../parts/session';
 import {
-  NATURAL_Z, elementCaption, endPicking, isNatural, isotopeCaption, naturalIsotopes, pickerControls, pickerState, picking,
+  ELEMENT_HINT, NATURAL_Z, elementCaption, endPicking, isNatural, isotopeCaption, naturalIsotopes, pickerControls, pickerState,
+  picking,
 } from '../parts/start-picker';
 
 /** A lab with a real session (in the free lab) and a step UI that keeps values and slider ranges as the HUD does. */
@@ -65,6 +66,13 @@ describe('start picker', () => {
     expect(elementCaption(NATURAL_Z.indexOf(79))).toBe('Au · Аурум (золото)');
     expect(isotopeCaption(79, 0).replaceAll(NBSP, ' ')).toBe('¹⁹⁷Au · 100 %');
     expect(isotopeCaption(79, 7)).toBe(isotopeCaption(79, 0)); // індекс поза межами обрізається
+  });
+
+  it('counts the natural elements in the element slider’s tooltip from the data', () => {
+    const { find } = makeLab();
+    expect(ELEMENT_HINT).toBe('84 елементи, що трапляються в природі');
+    expect(find<SliderSpec>('pick-element').hint).toBe(ELEMENT_HINT);
+    expect(L.free.elementHint).not.toMatch(/\d/); // the number is not written into the label
   });
 
   it('keeps every caption readable at the edges', () => {

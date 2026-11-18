@@ -65,7 +65,15 @@ Each one must show up in the chips or in the text of the step.
 
 - The waiting time is skipped: "wait" jumps to the decay and adds a sampled lifetime to `elapsedSeconds`.
 - A fleeting (short-lived) nucleus lives 2 s in the game before it falls apart.
-- `ec/b+` becomes `b+` above the 1022 keV threshold and `ec` below it (and then needs an electron).
+- `ec/b+` becomes `b+` above the 1022 keV threshold and `ec` below it (and then needs an electron). When its Q is
+  unknown (a mass is missing), it plays as `b+`.
+- `ECP`, `EC2P` and `ECA` of the source (electron capture, then a proton, two protons or an α) are merged with
+  `B+P`, `B+2P`, `B+A` (`build_nuclides.py`) and played as β⁺-delayed emission, a positron drawn (`b+p` 136,
+  `b+2p` 10, `b+a` 13 branches of the table).
+- The shells of an ion are an approximation: a cation loses its outermost electrons from the neutral atom's
+  configuration, and an anion takes the configuration of the next element's neutral atom (`sim/core/shells.ts`).
+- A `2EC` of the source maps to `2b+`, which is labelled double β⁺ decay but played as a double capture (two shell
+  electrons taken, no positron drawn). No nuclide of this snapshot has a `2b+` branch.
 - The four fissile nuclides (²³³U, ²³⁵U, ²³⁹Pu, ²⁴¹Pu) always split on a neutron hit (in nature about 85 % of
   captures do), and always into the same pair of fragments.
 - Spontaneous fission uses one formula for all nuclei (an asymmetric split around mass 140).

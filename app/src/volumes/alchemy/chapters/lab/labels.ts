@@ -45,7 +45,8 @@ export const L = {
     stableKind: 'стабільні', betaMinus: 'β⁻', betaPlus: 'β⁺ / захоплення', alpha: 'α', other: 'інше',
     axisZ: 'Z — протони', axisN: 'N — нейтрони',
     elements: 'Відкрито елементів', nuclides: 'Відкрито нуклідів',
-    stable: 'стабільне ядро', notYet: 'ще не відкрито', foundIn: 'відкрито', inNature: 'у природі',
+    // «відкрито» on the board is the player's collection only: a nuclide not yet in it, and the year science found it
+    stable: 'стабільне ядро', notYet: 'ви ще його не відкрили', knownSince: 'відомий науці з', inNature: 'у природі',
   },
   /** Dock and board captions the document describes without quoting; the readouts are named as in design doc §5.6. */
   dock: {
@@ -68,7 +69,8 @@ export const L = {
     startHere: doc('free', 'Почати звідси'),
     element: 'Елемент',
     isotope: 'Ізотоп',
-    elementHint: '84 елементи, що трапляються в природі',
+    /** The element slider's tooltip, after the count of natural elements (`start-picker.ts` counts them). */
+    elementHint: 'що трапляються в природі', elementForms: 'елемент|елементи|елементів',
     isotopeHint: 'Природні ізотопи елемента та їхня частка в природі',
     /** The dock's note while the start choice is open. */
     hint: `Оберіть елемент та ізотоп, потім натисніть «${TAKE}»`,

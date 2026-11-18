@@ -36,7 +36,10 @@ const EXCEPTIONS: Readonly<Record<number, Readonly<Record<string, number>>>> = {
 const L_LETTER = 'spdf';
 const key = (s: Sub): string => `${s.n}${L_LETTER[s.l]}`;
 
-/** `electrons` is clamped to 0…maxElectrons(z); the Z used for cation derivation. */
+/**
+ * The most electrons an atom of element `z` holds in the game: Z + 1 (one extra electron, the anion), never more
+ * than 118 — the model draws no eighth shell (plan decision 15). `shellCounts` clamps its count to 0…this.
+ */
 export const maxElectrons = (z: number): number => Math.min(z + 1, MAX_Z);
 
 function neutralConfig(electrons: number): Sub[] {

@@ -12,7 +12,7 @@ import { ALL_TOOLS, EMPTY_PROGRESS, PROJECTILES, questById } from '@alchemy/sim/
 import { STEP_IDS, type StepId } from '../chapter';
 import { L } from '../labels';
 import type { AtomView } from '../parts/atom-view';
-import { announce, chartState, dismissWhenLeft, stepSpec, type Lab } from '../parts/dock';
+import { announce, chartState, dismissWhenLeft, readerAway, stepSpec, type Lab } from '../parts/dock';
 import { Session } from '../parts/session';
 import { NATURAL_Z } from '../parts/start-picker';
 
@@ -249,9 +249,13 @@ describe('lab dock', () => {
     expect(liveButtons(spec)).toEqual(['pick-heavy', 'pick-light', 'restart']);
     expect(shownBody()).toEqual(['card', 'fragment-hint']); // (the card is never the last row of the dock)
     expect((control(spec, 'fragment-hint') as { text: string }).text).toBe(L.fission.hint);
+    // the hidden tools stay disabled: a flag cleared while they fade out would fight the fade (WebGL HUD)
+    const tools = buttons(spec).filter((b) => b.id === 'fire' || b.id === 'wait');
+    expect(tools.map(off)).toEqual([true, true]);
     press('fission', 'pick-heavy');
     fission.choosing = false; // (the picked fragment flies in)
     expect(session.state).toMatchObject({ z: 56, n: 85, moves: 1, pending: null });
+    expect(tools.map(off)).toEqual([false, false]);
     expect(liveButtons(spec)).toEqual(['fire', 'wait', 'restart']);
     expect(shownBody()).toEqual(['card', 'electrons']);
   });
@@ -382,6 +386,17 @@ describe('lab dock', () => {
     expect(toasts).toHaveLength(before);
     expect(toasts.every((t) => t.hidden)).toBe(true);
     expect(statusOf(spec)).toBeNull();
+  });
+
+  it('knows when the reader is away: the volume home, the journey map or the library covers the scene', () => {
+    try {
+      for (const [overlay, away] of [[null, false], ['glossary', false], ['home', true], ['map', true], ['library', true]] as const) {
+        shell.overlay = overlay;
+        expect(readerAway(), String(overlay)).toBe(away);
+      }
+    } finally {
+      shell.overlay = null;
+    }
   });
 
   it('takes its toasts away when a full-screen view covers the scene or the chapter is left', () => {

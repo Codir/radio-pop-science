@@ -5,6 +5,7 @@ import { allNuclides, getNuclide, hasNuclide, nuclideKey } from '@alchemy/sim/co
 import {
   KIND_COLOR, WINDOW, cellAt, cellKind, fullChart, pickedLine, windowCells, windowOrigin, type CellKind, type ChartView,
 } from '../parts/chart-model';
+import { statusLine } from '../parts/text';
 
 const view = (z: number, n: number, extra: Partial<ChartView> = {}): ChartView =>
   ({ center: { z, n }, discovered: new Set([nuclideKey(z, n)]), trail: [{ z, n }], goal: null, ...extra });
@@ -44,9 +45,23 @@ describe('nuclide chart model', () => {
   });
 
   it('describes a picked cell', () => {
-    expect(pickedLine({ z: 6, n: 8 }, true).replaceAll(NBSP, ' ')).toContain('¹⁴C · Карбон (вуглець)-14 · T½ = 5700 р.');
-    expect(pickedLine({ z: 6, n: 8 }, false)).toContain('ще не відкрито');
+    expect(pickedLine({ z: 6, n: 8 }, true).replaceAll(NBSP, ' ')).toBe(
+      '¹⁴C · Карбон (вуглець)-14 · T½ 5700 р. · β⁻-розпад · відомий науці з 1936 р.');
+    // the half-life is one unbreakable piece, spelt as on the card; so is the year
+    expect(pickedLine({ z: 6, n: 8 }, true)).toContain(`T½${NBSP}5700${NBSP}р.`);
+    expect(pickedLine({ z: 6, n: 8 }, true)).toContain(`з 1936${NBSP}р.`);
+    expect(pickedLine({ z: 6, n: 8 }, true)).toContain(statusLine(getNuclide(6, 8)!).text.split(' · ')[2]!);
+    expect(pickedLine({ z: 6, n: 8 }, false)).toBe('¹⁴C · ви ще його не відкрили');
     expect(pickedLine({ z: 6, n: 8 }, false)).not.toContain('5700');
+  });
+
+  it('keeps «відкрито» for the collection: the year science found a nuclide reads «відомий науці з», for every one', () => {
+    for (const x of allNuclides()) {
+      const line = pickedLine(x, true);
+      expect(line, `${x.z}-${x.n}`).not.toMatch(/відкрит/);
+      if (x.discovered !== null) expect(line, `${x.z}-${x.n}`).toContain(`відомий науці з ${x.discovered}${NBSP}р.`);
+    }
+    expect(pickedLine({ z: 118, n: 176 }, true)).toContain(`відомий науці з 2004${NBSP}р.`); // ²⁹⁴Og too
   });
 
   it('draws the whole table into 179 × 118 pixels', () => {
@@ -97,8 +112,8 @@ describe('nuclide chart model', () => {
         expect(line, `${x.z}-${x.n}`).not.toMatch(/undefined|null|NaN|Infinity/);
       }
     }
-    expect(pickedLine({ z: 1, n: 1 }, true).replaceAll(NBSP, ' ')).toBe('²H · Гідроген (водень)-2 · стабільне ядро · відкрито 1932 · у природі 0,0145 %');
+    expect(pickedLine({ z: 1, n: 1 }, true).replaceAll(NBSP, ' ')).toBe('²H · Гідроген (водень)-2 · стабільне ядро · відомий науці з 1932 р. · у природі 0,0145 %');
     expect(pickedLine({ z: 82, n: 122 }, true)).toContain('розпаду не спостерігали');
-    expect(pickedLine({ z: 6, n: 8 }, false)).toBe('¹⁴C · ще не відкрито');
+    expect(pickedLine({ z: 6, n: 8 }, false)).toBe('¹⁴C · ви ще його не відкрили');
   });
 });

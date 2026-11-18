@@ -78,7 +78,8 @@ chapter only plays it and shows it.
   they were, disabled (the platform's disabled state of a button), the projectile choice is disabled and the
   electron counter stays, inert (its limits close on the count). Only then do the tools give way to the note under
   the card, the two fragment buttons and «Почати знову»: the fragment buttons never stand where «Вистрілити» was
-  at the click.
+  at the click. The tools stay disabled until the choice is made, also while hidden: a disabled flag cleared as
+  they fade out would fight the fade in the WebGL HUD (both tween the opacity) and keep them on screen.
 - **The dock fits 1280×720 without scrolling.** So the readouts and the status line live on the board, the card's
   last row («Заряд і зв'язок») is the electron counter's caption and the projectile choice has its caption as a
   tooltip. While the fragments hang, the dock offers the note under the card («Оберіть уламок у сцені або кнопкою
@@ -106,6 +107,10 @@ chapter only plays it and shows it.
   можливе — 3» · «Виконано за 5 ходів · ваш рекорд — 4 · найменше можливе — 3»; fewer moves than par happen only on
   a rare decay branch the solver does not follow: «Виконано за 12 ходів — рідкісна гілка розпаду: зазвичай
   найменше — 13».
+- **The game holds while the reader is away.** While the volume home, the journey map or the library covers the
+  scene (`readerAway`, the same test the toasts use), `scene.ts` advances neither `session.update(dt)` nor the
+  event animations and their queue: no countdown runs out and no sound plays under another screen; the game goes on
+  where it stopped when the reader comes back.
 - **The quest result** is a 6-s toast plus the status line. The chapter takes its toasts away when it is disposed
   and as soon as a full-screen view (the volume home, the journey map, the library) covers the scene
   (`dismissWhenLeft`, every frame, reading `hud()?.overlay` of `@/hud`): the chapter stays loaded under those views,
@@ -148,7 +153,7 @@ step and pictures in mid-action) drives every control with real pointer input on
 (`?freeze`), reads the game only from `read('lab')`, and checks: each tool of each step with a visible
 consequence, the dock fitting 1280×720 unscrolled, the card's «Ядро» row (status first; DOM: no line ends at a
 hyphen), the board, the chart (window, goal, trail, a picked cell), the result toast gone on the volume home and the
-map, the
+map, the game holding under the journey map (⁸Be keeps its countdown for 3 s there), the
 event animations (the model changes at the click, nothing playing afterwards, a fragment picked in the scene,
 a jump mid-fission, ten presses in one frame, reduced motion), double presses at one spot («Вистрілити» at ²³⁵U,
 «Нейтралізувати» after a decay and in the free lab: the second click does nothing), the tools greyed out in their

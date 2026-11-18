@@ -196,6 +196,27 @@ function hyphenBreaks() {
   });
 }
 
+/**
+ * The value of the card's «Ядро» row, or null. DOM: the second cell of the table row whose first cell reads «Ядро»;
+ * WebGL: the card's cells are unnamed texts that `__ui` lists in drawing order, key then value — the text right after
+ * the «Ядро» that follows «Склад» and its value (cut at 24 characters).
+ */
+function nucleusRow() {
+  return page.evaluate(() => {
+    const card = document.querySelector('[data-ui="ctl-card"]');
+    if (card) {
+      for (const tr of card.querySelectorAll('tr')) {
+        const cells = tr.querySelectorAll('td');
+        if (cells[0]?.textContent?.trim() === 'Ядро') return cells[1]?.textContent?.trim() ?? null;
+      }
+      return null;
+    }
+    const texts = window.__ui.textSizes().map((t) => t.text);
+    const i = texts.findIndex((t, k) => t === 'Ядро' && texts[k - 2] === 'Склад');
+    return i < 0 ? null : (texts[i + 1] ?? null);
+  });
+}
+
 /** The dock's note `id` is on screen right under the card, so the card is not the last row of the dock. */
 async function noteUnderCard(id) {
   const card = await box(page, 'ctl-card');
@@ -309,7 +330,8 @@ try {
   check('a click on the ²H cell picks it', s.picked === '1-1', `picked ${s.picked}`);
   let line = await controlText(page, 'picked');
   // (the DOM interface writes the mass number as a <sup>: «2H» in its text)
-  check('…its line says it is not discovered yet', (await shown(page, 'picked')) && /[²2]H · ще не відкрито/.test(line), line);
+  // (WebGL: `__ui` cuts every text at 24 characters)
+  check('…its line says the player has not discovered it yet', (await shown(page, 'picked')) && /[²2]H · ви ще його не відкр/.test(line), line);
   check('…and the game is untouched', s.z === 1 && s.n === 0 && s.moves === 0 && s.discovered === 1, at(s));
   const before = s;
   // (the status line speaks when the shot reaches the nucleus: 1 s of clock)
@@ -401,9 +423,29 @@ try {
   check('the second α makes ¹²C in 2 moves before the countdown runs out', s.z === 6 && s.n === 6 && s.moves === 2 && s.done, at(s));
   await advance(page, 0.4);
 
+  // 5c — the game holds while the reader is away: ⁸Be, the journey map for 3 s of engine time, back → still ⁸Be
+  // with its countdown where it was; then it runs on
+  label = '5c away';
+  await click(page, 'restart', 0.7); // (still in `star-forge`)
+  await click(page, 'fire', 0.5);
+  const beforeMap = await read(page);
+  await page.evaluate(() => window.__ui.open('map'));
+  await advance(page, 3);
+  const onMap = await page.evaluate(() => window.__ui.overlay());
+  await page.evaluate(() => window.__ui.close());
+  s = await read(page);
+  check('⁸Be, 3 s on the journey map: still ⁸Be, the countdown where it was',
+    beforeMap.z === 4 && beforeMap.n === 4 && beforeMap.countdown !== null && onMap === 'map' && s.z === 4 && s.n === 4 && s.moves === 1 &&
+      s.countdown !== null && Math.abs(s.countdown - beforeMap.countdown) <= 2 / 60 + 1e-9,
+    `before ${at(beforeMap)}, countdown ${beforeMap.countdown}; overlay ${onMap}; after ${at(s)}, countdown ${s.countdown}`);
+  await advance(page, s.countdown + 0.2);
+  s = await read(page);
+  check('…back on the scene it runs on: ⁴He, still 1 move', s.z === 2 && s.n === 2 && s.moves === 1 && s.countdown === null, at(s));
+  await advance(page, 0.6);
+
   // 6 — leaving a step mid-countdown: the new step starts clean and the old timer never fires (Review Focus 3)
   label = '6 jump mid-countdown';
-  await click(page, 'restart', 0.7); // (the ion ¹²C⁺ becomes a neutral ⁴He: the row settles)
+  await click(page, 'restart', 0.7); // (still in `star-forge`: back to ⁴He)
   await click(page, 'fire');
   await page.evaluate(() => {
     location.hash = '#/alchemy/lab/uranium-chain';
@@ -428,6 +470,8 @@ try {
     !(await shown(page, 'pick-heavy')) && !(await shown(page, 'pick-light')) && !(await shown(page, 'fire')) && !(await shown(page, 'wait')) &&
       (toolsOff === null || toolsOff.every(Boolean)) && samePlace(restartBefore, restartFlying),
     `restart ${boxText(restartBefore)} → ${boxText(restartFlying)}, disabled ${JSON.stringify(toolsOff)}`);
+  const flyingFit = await dockFits();
+  check('…and the dock fits in flight', flyingFit.ok, flyingFit.detail);
   if (out) await screenshot(page, join(out, 'dock-fission-flying.jpg'));
   // the fragments hang ≈ 2.1 s after the shot; the fragment buttons come with them (and wait 0.3 s once the row
   // has settled)
@@ -535,11 +579,8 @@ try {
     const win = windowOf(...step.start);
     check(`the chart's window ${win.n0}-${win.z0} stays on the table`, s.chart.n0 === win.n0 && s.chart.z0 === win.z0 && s.chart.cols === 15, JSON.stringify(s.chart));
     // the card's «Ядро» row: the status first (for a screen reader, for a phone), then the main decay
-    // (DOM: the card's own text; WebGL: its cells are unnamed text pieces — one of them must begin so, and right
-    // after an entry no status line or toast is up that could begin «Стабільне ядро»)
-    const cardText = hud === 'dom' ? await controlText(page, 'card') : '';
-    const rowOk = hud === 'dom' ? cardText.includes(NUCLEUS_ROW[id]) : await textShown(page, NUCLEUS_ROW[id]);
-    check(`the card's «Ядро» row begins «${NUCLEUS_ROW[id]}»`, rowOk, cardText.slice(0, 160));
+    const row = await nucleusRow();
+    check(`the card's «Ядро» row begins «${NUCLEUS_ROW[id]}»`, row !== null && row.startsWith(NUCLEUS_ROW[id]), row ?? 'no «Ядро» row');
     // DOM: no line of the card ends at a hyphen («α-» / «розпад»); the WebGL HUD reports no line breaks
     if (hud === 'dom') {
       const broken = await hyphenBreaks();

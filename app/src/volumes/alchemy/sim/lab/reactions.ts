@@ -86,7 +86,10 @@ export function fire(target: NuclideRef, projectile: ProjectileId): FireResult {
   return { kind: 'bounce' };
 }
 
-/** Gamma knock-out of one nucleon. q (keV) is negative: the energy the quantum must bring. */
+/**
+ * Gamma knock-out of one nucleon. q (keV) is the Q of the knock-out, of either sign: usually negative (the energy
+ * the quantum must bring), positive for a nucleus that is unbound to that nucleon; null when a mass is unknown.
+ */
 export function knockOut(target: NuclideRef, what: 'n' | 'p'): { readonly product: NuclideRef; readonly q: number | null } | null {
   const z = what === 'p' ? target.z - 1 : target.z, n = what === 'n' ? target.n - 1 : target.n;
   if (z < 1 || n < 0 || !hasNuclide(z, n)) return null;

@@ -26,6 +26,15 @@ describe('decay rules', () => {
     expect(playedMode(n13, 'ec/b+', 7)).toBe('b+');
     expect(playedMode(n13, 'ec/b+', 0)).toBe('b+');
   });
+  it('plays «ec/b+» below the positron threshold as a capture: not without an electron, with one it is `ec`', () => {
+    const eu154 = getNuclide(63, 91)!; // ¹⁵⁴Eu: β⁻ 99,98 %, ec/b+ 0,018 % with Q ≈ 717 keV < 1022 keV
+    expect(decayQ(eu154, 'ec/b+')).toBeCloseTo(717, -1);
+    expect(eu154.branches.map((b) => b.code)).toEqual(['b-', 'ec/b+']);
+    expect(playedMode(eu154, 'ec/b+', 0)).toBeNull();
+    expect(availableBranches(eu154, 0)).toEqual([{ code: 'b-', share: 1 }]);
+    expect(playedMode(eu154, 'ec/b+', 1)).toBe('ec');
+    expect(availableBranches(eu154, 1).map((b) => b.code)).toEqual(['b-', 'ec/b+']);
+  });
   it('picks a branch and a lifetime', () => {
     const og = getNuclide(118, 176)!.branches;
     expect(pickBranch(og, 0).code).toBe('a');

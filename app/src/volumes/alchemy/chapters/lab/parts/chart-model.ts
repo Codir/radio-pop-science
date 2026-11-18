@@ -4,13 +4,13 @@
  * their marks (you are here, the goal, the trail, not discovered yet), the whole table as a 179 × 118 RGBA image
  * and the line a picked cell shows. `nuclide-chart.ts` draws it, in both interfaces.
  */
-import { fmtUnit } from '@/content';
+import { fmtUnit, NBSP } from '@/content';
 import { hex, type ColorLike } from '@/style';
 import { MAX_N, MAX_Z, getNuclide, nuclideKey, nuclideName, nuclideSymbol } from '@alchemy/sim/core';
 import type { DecayCode, Nuclide, NuclideRef } from '@alchemy/sim/core';
 import type { Goal } from '@alchemy/sim/lab';
 import { L } from '../labels';
-import { codeName, halfLifeText } from './text';
+import { codeName, halfLifeLabel } from './text';
 
 export type CellKind = 'stable' | 'longLived' | 'beta-' | 'beta+' | 'alpha' | 'proton' | 'neutron' | 'fission' | 'unknown';
 
@@ -179,8 +179,10 @@ export function abundanceText(percent: number): string {
 }
 
 /**
- * The line of a picked cell. Discovered: «¹⁴C · Карбон (вуглець)-14 · T½ = 5700 р. · β⁻-розпад · відкрито 1936»
- * (+ «· у природі 1,06 %» for a natural one); not yet: «¹⁴C · ще не відкрито».
+ * The line of a picked cell. Discovered: «¹⁴C · Карбон (вуглець)-14 · T½ 5700 р. · β⁻-розпад · відомий науці з
+ * 1936 р.» (+ «· у природі 1,06 %» for a natural one); not yet: «¹⁴C · ви ще його не відкрили». On the board
+ * «відкрито» means the player's collection only; the year is when science found the nuclide, as the data gives it
+ * for every nuclide (²⁹⁴Og: 2004). The half-life reads as on the card (`halfLifeLabel`).
  */
 export function pickedLine(ref: NuclideRef, discovered: boolean): string {
   const symbol = nuclideSymbol(ref.z, ref.n);
@@ -192,9 +194,9 @@ export function pickedLine(ref: NuclideRef, discovered: boolean): string {
     const main = x.branches[0];
     if (x.status === 'stable') parts.push(C.stable);
     else if (x.status === 'longLived' && !main) parts.push(L.status.notObserved);
-    else parts.push(typeof x.halfLife === 'number' ? `${L.status.halfLife} = ${halfLifeText(x.halfLife)}` : L.status.halfLifeUnknown);
+    else parts.push(halfLifeLabel(x));
     if (main) parts.push(codeName(main.code));
-    if (x.discovered !== null) parts.push(`${C.foundIn} ${x.discovered}`);
+    if (x.discovered !== null) parts.push(`${C.knownSince} ${x.discovered}${NBSP}${L.units.year}`);
     if (x.abundance !== null) parts.push(`${C.inNature} ${abundanceText(x.abundance)}`);
   }
   return parts.join(' · ');

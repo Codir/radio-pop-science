@@ -12,7 +12,9 @@
  * it is their turn. When more than two events are waiting (presses faster than the pictures) or the reader asked
  * for reduced motion, everything jumps to the final picture at once (`skip`). A new run (an entry, «Почати
  * знову») drops the queue and stops every animation, with no late callback; a deep-link entry shows its start at
- * once. The dock, the chart and `__app.read('lab')` follow the model itself, at the click.
+ * once. The dock, the chart and `__app.read('lab')` follow the model itself, at the click. While a full-screen
+ * view (the volume home, the journey map, the library) covers the scene, the session's clock and the event queue
+ * hold.
  */
 import { defineScene, type StepSpec } from '@/engine/api';
 import { stepUi } from '@/hud';
@@ -21,7 +23,7 @@ import { isFleeting, nextVisit, type GameState } from '@alchemy/sim/lab';
 import { STEP_IDS, type StepId } from './chapter';
 import { createAtomView } from './parts/atom-view';
 import { createDecayFx } from './parts/decay-fx';
-import { announce, chartState, dismissWhenLeft, hasEmitter, loaded, stepSpec, type Lab } from './parts/dock';
+import { announce, chartState, dismissWhenLeft, hasEmitter, loaded, readerAway, stepSpec, type Lab } from './parts/dock';
 import { createEmitter, type EventFx } from './parts/emitter';
 import { createFissionView } from './parts/fission-view';
 import { FLEETING_DELAY_S, Session, type SessionEvent } from './parts/session';
@@ -188,12 +190,17 @@ export default defineScene(async (ctx) => {
 
   return {
     update(dt, t) {
-      session.update(dt);
+      // the reader is on the volume home, the journey map or the library: the game holds — no countdown runs out,
+      // no event plays (or sounds) under another screen; it goes on where it stopped when the reader comes back
+      const away = readerAway();
+      if (!away) session.update(dt);
       dismissWhenLeft(lab);
       emitter.load(loaded(lab));
       emitter.nucleusRadius = fission.nucleusRadius = atom.coreRadius;
-      for (const fx of fxs) fx.update(dt, t);
-      pump();
+      if (!away) {
+        for (const fx of fxs) fx.update(dt, t);
+        pump();
+      }
       // the ring follows the countdown of the nucleus on stage: while the atom still shows a fleeting nucleus the
       // model has already left (a shot in flight), it holds; it goes when the atom moves on
       if (shown === session.state) atom.setCountdown(session.countdown === null ? null : session.countdown / FLEETING_DELAY_S);

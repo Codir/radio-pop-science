@@ -124,13 +124,12 @@ const PRIMARY_ORDER = ['fire', 'wait', 'gamma-p'] as const;
 const CAPTION_SIZE = 15;
 
 const pending = (lab: Lab): boolean => lab.session.state.pending !== null;
-/** A fission waits for the fragment choice and its fragments hang in the scene: the fragment buttons are offered. */
-const choosingFragment = (lab: Lab): boolean => pending(lab) && lab.fx.fission.choosing;
 /**
- * A fission is in flight: the model split the nucleus at the click, the scene still shows the drop. The tools keep
- * their places, disabled, until the fragments hang.
+ * A fission waits for the fragment choice and its fragments hang in the scene: the fragment buttons are offered.
+ * Before that (pending, not yet choosing) the fission is in flight: the model split the nucleus at the click, the
+ * scene still shows the drop, and the tools keep their places, disabled.
  */
-const inFlight = (lab: Lab): boolean => pending(lab) && !lab.fx.fission.choosing;
+const choosingFragment = (lab: Lab): boolean => pending(lab) && lab.fx.fission.choosing;
 /** The tools are on offer: no fragment choice is pending and no new start is being chosen. */
 const playing = (lab: Lab): boolean => !pending(lab) && !picking(lab);
 /** The tools are on screen (usable, or disabled while a fission is in flight). */
@@ -307,12 +306,18 @@ function hideToasts(dock: Dock): void {
 const FULL_SCREEN: ReadonlySet<string> = new Set(['home', 'map', 'library']);
 
 /**
+ * A full-screen view covers the scene: the reader is away. The scene then holds the game (`scene.ts`: no
+ * countdown runs out, no event plays or sounds under another screen) and the dock takes its toasts away.
+ */
+export const readerAway = (): boolean => FULL_SCREEN.has(hud()?.overlay ?? '');
+
+/**
  * Called every frame: once a full-screen view covers the scene, the chapter's toasts go — a desktop HUD keeps
  * toasts over those views (a touch HUD clears them itself), and the 6-s result would hang over the volume home.
  */
 export function dismissWhenLeft(lab: Lab): void {
   const dock = dockOf(lab);
-  if ((dock.hideEventToast || dock.hideResultToast) && FULL_SCREEN.has(hud()?.overlay ?? '')) hideToasts(dock);
+  if ((dock.hideEventToast || dock.hideResultToast) && readerAway()) hideToasts(dock);
 }
 
 /** What QA reads of the chart (`__app.read('lab')`): the window on screen and the picked nuclide's key. */
@@ -389,7 +394,10 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
   const projectiles = projectilesOf(step);
   const ready = (): boolean => playing(lab);
   const shownTools = (): boolean => toolsShown(lab);
-  const flying = (): boolean => inFlight(lab);
+  // disabled for the whole choice: in flight they are greyed out in place, and while the fragments hang they are
+  // hidden — a disabled flag that cleared as they fade out would fight the fade in the WebGL HUD (both tween the
+  // opacity) and keep them on screen
+  const waiting = (): boolean => pending(lab);
   const choosing = (): boolean => picking(lab);
   const fragments = (): boolean => choosingFragment(lab) && !choosing();
   const projectile = (): ProjectileId => chosenProjectile(lab, step)!;
@@ -401,7 +409,7 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
   const button = (id: string, label: string, onClick: () => void, visible: () => boolean, disabled?: () => boolean): void => {
     buttons.push({ type: 'button', id, label, onClick, visible, ...(disabled ? { disabled } : {}) });
   };
-  const tool = (id: string, label: string, onClick: () => void): void => button(id, label, onClick, shownTools, flying);
+  const tool = (id: string, label: string, onClick: () => void): void => button(id, label, onClick, shownTools, waiting);
   if (projectiles.length > 0) tool('fire', L.tools.fire, () => session.fire(projectile()));
   if (tools.includes('gamma-n')) tool('gamma-n', L.tools.gammaN, () => session.knock('n'));
   if (tools.includes('gamma-p')) tool('gamma-p', L.tools.gammaP, () => session.knock('p'));
@@ -422,7 +430,7 @@ export function stepSpec(lab: Lab, step: StepId): StepUiSpec {
       items: projectiles.map((id) => ({ id, label: PROJECTILES.find((p) => p.id === id)!.symbol })),
       value: projectiles[0],
       visible: shownTools,
-      disabled: flying,
+      disabled: waiting,
     });
   }
   controls.push(

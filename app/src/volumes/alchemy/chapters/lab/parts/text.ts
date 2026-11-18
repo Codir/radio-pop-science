@@ -114,6 +114,15 @@ export function modeName(mode: PlayedMode): string {
 export const codeName = (code: DecayCode): string => L.modes[code];
 
 /**
+ * «T½ 5700 р.» (or «T½ невідомий»), one spelling everywhere — the card and the chart's picked line — and one
+ * unbreakable piece: no-break spaces inside.
+ */
+export function halfLifeLabel(x: Nuclide): string {
+  const S = L.status;
+  return (typeof x.halfLife === 'number' ? `${S.halfLife} ${halfLifeText(x.halfLife)}` : S.halfLifeUnknown).replaceAll(' ', NBSP);
+}
+
+/**
  * The nucleus in the card's «Ядро» row, and the tone of the plate's status badge. The row reads in this order:
  * status, main decay, half-life — «Радіоактивне ядро · α-розпад · T½ 704 млн р.», «Стабільне ядро». The status
  * word is there for a screen reader and for a phone, where the plate under the atom is small. The order keeps a
@@ -122,8 +131,7 @@ export const codeName = (code: DecayCode): string => L.modes[code];
  */
 export function statusLine(x: Nuclide): { readonly text: string; readonly tone: Tone } {
   const S = L.status;
-  const half = (typeof x.halfLife === 'number' ? `${S.halfLife} ${halfLifeText(x.halfLife)}` : S.halfLifeUnknown)
-    .replaceAll(' ', NBSP);
+  const half = halfLifeLabel(x);
   const main = x.branches[0] ? codeName(x.branches[0].code) : null;
   const join = (...parts: (string | null)[]): string => parts.filter((p): p is string => p !== null).join(SEP);
   switch (x.status) {
