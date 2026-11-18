@@ -118,7 +118,14 @@ export const L = {
     noProduct: 'Для цієї дії немає результату',
     pending: 'Спершу оберіть уламок поділу',
   },
-  quest: { done: 'Виконано за', best: 'найкраще', move: 'хід|ходи|ходів' },
+  /**
+   * The quest's result line (`questDoneLine`): «найменше можливе» is the fewest moves the solver proves, «ваш
+   * рекорд» the player's own best — two different things.
+   */
+  quest: {
+    done: 'Виконано за', move: 'хід|ходи|ходів', minimum: 'найменше можливе', isMinimum: 'це найменше можливе',
+    record: 'ваш рекорд', newRecord: 'новий рекорд', rareBranch: 'рідкісна гілка розпаду: зазвичай найменше',
+  },
 } as const;
 
 /** `tools.fire` → text: the flat map handed to `defineContent` (the HUD exposes it as `content.labels`). */

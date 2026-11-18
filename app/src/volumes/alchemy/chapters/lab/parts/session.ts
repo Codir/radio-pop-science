@@ -23,7 +23,16 @@ export interface SessionDeps {
 export type SessionEvent =
   | { readonly type: 'reset'; readonly state: GameState }
   | { readonly type: 'turn'; readonly event: GameEvent; readonly before: GameState; readonly after: GameState }
-  | { readonly type: 'done'; readonly moves: number; readonly best: number; readonly improved: boolean };
+  | {
+      readonly type: 'done';
+      readonly moves: number;
+      /** The player's record after this run, and before it (null: the first win); `improved`: this run beat it. */
+      readonly best: number;
+      readonly previous: number | null;
+      readonly improved: boolean;
+      /** The fewest moves possible (the quest's `par`, proven by the solver). */
+      readonly par: number;
+    };
 
 /** The energy a transformation event reports, if it has one. */
 function energyOf(event: GameEvent): number | null | undefined {
@@ -181,9 +190,15 @@ export class Session {
     let done: SessionEvent | null = null;
     if (!this._done && this._quest && reached(this._quest.goal, after)) {
       this._done = true;
-      const recorded = recordBest(next, this._quest.id, after.moves);
+      const id = this._quest.id;
+      const recorded = recordBest(next, id, after.moves);
       done = {
-        type: 'done', moves: after.moves, best: recorded.best[this._quest.id] ?? after.moves, improved: recorded !== next,
+        type: 'done',
+        moves: after.moves,
+        best: recorded.best[id] ?? after.moves,
+        previous: next.best[id] ?? null,
+        improved: recorded !== next,
+        par: this._quest.par,
       };
       next = recorded;
     }

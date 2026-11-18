@@ -24,7 +24,10 @@ with `pending`.
 | add or remove shell electrons | `setElectrons(state, count)` | no |
 
 Quests: `QUESTS`, `questById`, `reached(goal, state)`, `FREE_START`; the solver (`solver.ts`) proves each quest has
-a route. Saved progress: `progress.ts` (below).
+a route, and its `par` (the fewest moves) is that of the search. The search follows the main decay branch of each
+nuclide only, so `par` is the minimum over main branches: a rarer branch can, with a tiny probability, be shorter —
+`uranium-chain` (par 13) can end in 12 moves through ²¹⁸Po β⁻ (2·10⁻⁴) → ²¹⁸At β⁻ (5·10⁻⁴) → ²¹⁸Rn, both
+²¹⁸Rn and ²¹⁴Po being fleeting (about 10⁻⁷ of the runs). Saved progress: `progress.ts` (below).
 
 ## Moves
 

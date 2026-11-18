@@ -160,8 +160,23 @@ describe('lab text', () => {
     for (const turn of [fireAt(startGame(1, 0), 'n'), fireAt(startGame(118, 176), 'ca48'), knock(startGame(1, 0), 'p'),
                         waitForDecay(startGame(79, 118), 0.5, 0), fireAt(startGame(92, 143), 'n')])
       expect(eventLine(turn.event).text.length).toBeGreaterThan(5);
-    expect(questDoneLine(3, 3)).toBe('Виконано за 3 ходи (найкраще — 3)');
-    expect(questDoneLine(13, 11)).toBe('Виконано за 13 ходів (найкраще — 11)');
+  });
+  it('tells a quest result: the fewest moves possible («найменше можливе») apart from the player’s record', () => {
+    // a first win (no record before), at par and above it
+    expect(questDoneLine(3, 3, null, true)).toBe('Виконано за 3 ходи — це найменше можливе');
+    expect(questDoneLine(5, 3, null, true)).toBe('Виконано за 5 ходів · найменше можливе — 3');
+    // a later win that beats the record but not par, and one that does not beat it
+    expect(questDoneLine(4, 3, 5, true)).toBe('Виконано за 4 ходи — новий рекорд · найменше можливе — 3');
+    expect(questDoneLine(5, 3, 4, false)).toBe('Виконано за 5 ходів · ваш рекорд — 4 · найменше можливе — 3');
+    // a later win at par, beating the record or not
+    expect(questDoneLine(3, 3, 5, true)).toBe('Виконано за 3 ходи — це найменше можливе');
+    expect(questDoneLine(3, 3, 3, false)).toBe('Виконано за 3 ходи — це найменше можливе');
+    // below par: only a rare decay branch the solver does not follow (uranium-chain, par 13)
+    expect(questDoneLine(12, 13, null, true)).toBe('Виконано за 12 ходів — рідкісна гілка розпаду: зазвичай найменше — 13');
+    // plural forms
+    expect(questDoneLine(1, 1, null, true)).toBe('Виконано за 1 хід — це найменше можливе');
+    expect(questDoneLine(21, 11, 22, true)).toBe('Виконано за 21 хід — новий рекорд · найменше можливе — 11');
+    expect(questDoneLine(11, 11, null, true)).toBe('Виконано за 11 ходів — це найменше можливе');
   });
   it('gives every refusal reason and every played mode a clean line', () => {
     for (const tool of TOOLS)

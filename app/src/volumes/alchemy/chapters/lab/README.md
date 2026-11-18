@@ -99,6 +99,13 @@ chapter only plays it and shows it.
   keeps the whole board unscrolled at 1280×720 with a picked nuclide, «Почати звідси» and a two-line status.
 - **Clicking a cell is information only.** It outlines the cell in `cyan` and shows its line on the board; every
   action has its twin in the dock (the start picker is the keyboard path to «Почати звідси»).
+- **The quest result tells two different numbers apart** (`questDoneLine`): «найменше можливе» is the quest's `par`,
+  the fewest moves the solver proves (over main decay branches); «ваш рекорд» is the player's own best before this
+  run (the `done` event carries `previous` and `par`). «Виконано за 3 ходи — це найменше можливе» ·
+  «Виконано за 5 ходів · найменше можливе — 3» (a first win) · «Виконано за 4 ходи — новий рекорд · найменше
+  можливе — 3» · «Виконано за 5 ходів · ваш рекорд — 4 · найменше можливе — 3»; fewer moves than par happen only on
+  a rare decay branch the solver does not follow: «Виконано за 12 ходів — рідкісна гілка розпаду: зазвичай
+  найменше — 13».
 - **The quest result** is a 6-s toast plus the status line. The chapter takes its toasts away when it is disposed
   and as soon as a full-screen view (the volume home, the journey map, the library) covers the scene
   (`dismissWhenLeft`, every frame, reading `hud()?.overlay` of `@/hud`): the chapter stays loaded under those views,

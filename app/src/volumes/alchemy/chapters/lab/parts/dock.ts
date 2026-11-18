@@ -512,7 +512,7 @@ export function announce(lab: Lab, e: SessionEvent): void {
       dock.releaseCounter();
       return;
     case 'done': {
-      const text = questDoneLine(e.moves, e.best);
+      const text = questDoneLine(e.moves, e.par, e.previous, e.improved);
       dock.status = { text, tone: 'ok' };
       dock.won = true;
       dock.hideResultToast?.();

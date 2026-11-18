@@ -2,6 +2,11 @@
  * Proof that a quest can be won, and in how many moves at best. A 0-1 breadth-first search over nuclides of a
  * neutral atom, built on the very functions the game plays (fire, knockOut, spontaneousFission, daughterOf).
  * Tools cost one move; the self-decay of a fleeting nucleus costs none.
+ *
+ * Decays follow the main branch of each nuclide only, so the minimum is proven over main branches: a rarer branch
+ * can, with a tiny probability, be shorter. `uranium-chain` (par 13) can end in 12 moves: ²¹⁸Po β⁻ (2·10⁻⁴) →
+ * ²¹⁸At β⁻ (5·10⁻⁴) → ²¹⁸Rn, and both ²¹⁸Rn and ²¹⁴Po are fleeting (≈ 10⁻⁷ of the runs). The result line says so
+ * when a run beats par (`questDoneLine`).
  */
 import { getNuclide, hasNuclide } from '../core';
 import type { DecayCode, NuclideRef } from '../core';

@@ -42,7 +42,7 @@ describe('Session', () => {
     session.on((e) => seen.push(e));
     session.enter('heavy-hydrogen'); session.fire('n'); session.fire('n'); session.wait();
     expect(session).toMatchObject({ done: true, best: 3 });
-    expect(seen.filter((e) => e.type === 'done')).toEqual([{ type: 'done', moves: 3, best: 3, improved: true }]);
+    expect(seen.filter((e) => e.type === 'done')).toEqual([{ type: 'done', moves: 3, best: 3, previous: null, improved: true, par: 3 }]);
     expect(stored().best).toEqual({ 'heavy-hydrogen': 3 });
     session.restart();
     expect(session).toMatchObject({ done: false, best: 3 });
@@ -181,7 +181,7 @@ describe('Session', () => {
         if (e.type === 'turn' && e.after.z === 2 && e.after.n === 1 && !fired) { fired = true; session.fire('n'); }
       });
       session.enter('heavy-hydrogen'); session.fire('n'); session.fire('n'); session.wait();
-      expect(seen.filter((e) => e.type === 'done')).toEqual([{ type: 'done', moves: 3, best: 3, improved: true }]);
+      expect(seen.filter((e) => e.type === 'done')).toEqual([{ type: 'done', moves: 3, best: 3, previous: null, improved: true, par: 3 }]);
       expect(stored().best).toEqual({ 'heavy-hydrogen': 3 });
     });
 
@@ -269,10 +269,18 @@ describe('Session', () => {
       session.enter('heavy-hydrogen'); session.fire('n'); session.fire('n'); session.wait();
     }
     expect(done).toEqual([
-      { type: 'done', moves: 3, best: 3, improved: true },
-      { type: 'done', moves: 3, best: 3, improved: false },
+      { type: 'done', moves: 3, best: 3, previous: null, improved: true, par: 3 },
+      { type: 'done', moves: 3, best: 3, previous: 3, improved: false, par: 3 },
     ]);
     expect(session.best).toBe(3);
+  });
+
+  it('tells the result with the record from before the run and the fewest moves possible', () => {
+    const { session } = make({ ...EMPTY_PROGRESS, best: { 'heavy-hydrogen': 5 } });
+    const done: SessionEvent[] = [];
+    session.on((e) => { if (e.type === 'done') done.push(e); });
+    session.enter('heavy-hydrogen'); session.fire('n'); session.fire('n'); session.wait();
+    expect(done).toEqual([{ type: 'done', moves: 3, best: 3, previous: 5, improved: true, par: 3 }]);
   });
 
   it('saves an electron change in the free lab', () => {

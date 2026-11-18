@@ -238,8 +238,21 @@ export function eventLine(e: GameEvent): Line {
   }
 }
 
-/** «Виконано за 3 ходи (найкраще — 3)». */
-export function questDoneLine(moves: number, best: number): string {
+/**
+ * The quest's result: the moves of this run against the fewest possible (`par`, the solver's proof over the main
+ * decay branches) and the player's record before this run (`record`, null on a first win; `improved`: this run
+ * beat it). «Виконано за 3 ходи — це найменше можливе» · «Виконано за 5 ходів · найменше можливе — 3» ·
+ * «Виконано за 4 ходи — новий рекорд · найменше можливе — 3» · «Виконано за 5 ходів · ваш рекорд — 4 · найменше
+ * можливе — 3»; fewer moves than par only through a rare decay branch the solver does not follow: «Виконано за 12
+ * ходів — рідкісна гілка розпаду: зазвичай найменше — 13».
+ */
+export function questDoneLine(moves: number, par: number, record: number | null, improved: boolean): string {
   const Q = L.quest;
-  return `${Q.done} ${moves} ${plural(moves, forms(Q.move))} (${Q.best} — ${best})`;
+  const head = `${Q.done} ${moves} ${plural(moves, forms(Q.move))}`;
+  if (moves < par) return `${head} — ${Q.rareBranch} — ${par}`;
+  if (moves === par) return `${head} — ${Q.isMinimum}`;
+  const minimum = `${Q.minimum} — ${par}`;
+  if (record === null) return `${head}${SEP}${minimum}`;
+  if (improved) return `${head} — ${Q.newRecord}${SEP}${minimum}`;
+  return `${head}${SEP}${Q.record} — ${record}${SEP}${minimum}`;
 }
