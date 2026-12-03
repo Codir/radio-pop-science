@@ -61,6 +61,7 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
   function refresh(instant: boolean): void {
     out = result();
     view.show(model.pieces(), out, instant);
+    view.alert(assembled && !out.bound ? out.message : null);
     if (!out.bound) return;
     found.set(out.symbol, out.name);
     if (!won && model.goal(step) === out.symbol) {
@@ -128,6 +129,7 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
       children: [
         { type: 'note', id: 'goal', text: goalText, icon: 'target', color: 'mist' },
         { type: 'table', id: 'card', rows: () => (out.bound ? out.rows.map((r) => [...r]) : [['—', out.message]]) },
+        { type: 'note', id: 'about', text: () => (out.bound ? out.about : ''), icon: 'info', color: 'white', visible: () => out.bound },
         { type: 'note', id: 'event', text: () => note, icon: 'info', color: 'mist', visible: () => note !== '' },
         { type: 'note', id: 'found', text: () => `${labels.found} ${[...found.keys()].join(', ') || '—'}`, icon: 'star', color: 'mist' },
       ],
@@ -152,6 +154,7 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
             assembled = model.pieces().length > 0;
             out = result();
             view.show(model.pieces(), out, info.instant);
+            view.alert(null);
           },
         },
       ]),

@@ -2,6 +2,7 @@
 import { MAX_PREONS, PREON_QUESTS, composite, type Preon } from '@alchemy/sim/preons';
 import type { ConstructorModel } from '@alchemy/shared/constructor/model';
 import { charge } from '@alchemy/shared/constructor/text';
+import { ABOUT } from '../about';
 import { L } from '../labels';
 
 const KIND_COLOR = { T: 'pink', V: 'sky' } as const;
@@ -23,6 +24,7 @@ export function preonModel(): ConstructorModel {
         bound: true,
         symbol,
         name,
+        about: ABOUT[symbol]!,
         rows: [
           [L.card.symbol, `${symbol} · ${name}`],
           [L.card.makeup, parts.map(symbolOf).join(' ')],

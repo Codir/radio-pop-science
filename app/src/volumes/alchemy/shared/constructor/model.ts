@@ -13,7 +13,7 @@ export interface Piece {
 }
 
 export type Outcome =
-  | { readonly bound: true; readonly symbol: string; readonly name: string; readonly rows: readonly (readonly string[])[] }
+  | { readonly bound: true; readonly symbol: string; readonly name: string; readonly about: string; readonly rows: readonly (readonly string[])[] }
   | { readonly bound: false; readonly message: string };
 
 export interface ConstructorModel {

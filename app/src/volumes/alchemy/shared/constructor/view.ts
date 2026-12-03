@@ -3,7 +3,7 @@
  * particle and drifting apart while they do not; a ring around a piece is its colour charge; the name plate stands
  * to the right.
  */
-import { BoxGeometry, Group, Mesh, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { damp, toOverlay, type ChapterContext } from '@/engine/api';
 import { K, type ColorToken } from '@/style';
 import { Text3D } from '@/text';
@@ -19,6 +19,8 @@ const ANGLES = [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6];
 export interface ConstructorView {
   readonly group: Group;
   show(pieces: readonly Piece[], outcome: Outcome, instant: boolean): void;
+  /** A large notice in the middle of the stage (why nothing was made); `null` takes it away. */
+  alert(message: string | null): void;
   /** A small particle leaves the cluster (a decay). */
   emit(): void;
   update(dt: number, t: number): void;
@@ -90,6 +92,29 @@ export function createConstructorView(ctx: ChapterContext, binding: ColorToken):
   plate.position.set(5.6, 0.3, 0);
   group.add(plate);
 
+  // the notice stands over the pieces: a dark plate and large lines, on the overlay layer
+  const notice = new Group();
+  const back = new Mesh(new PlaneGeometry(1, 1), K.flat('ink'));
+  const words = label(0.55);
+  words.color = 'amber';
+  words.position.z = 0.25; // clear of the plate at any orbit angle
+  toOverlay(back);
+  notice.add(back, words);
+  notice.position.set(0.6, 0, 2.4);
+  notice.visible = false;
+  group.add(notice);
+  let noticeScale = 0;
+  let noticeOn = false;
+
+  /** Breaks a message into lines of at most about 26 characters. */
+  const wrap = (message: string): string[] =>
+    message.split(' ').reduce<string[]>((lines, word) => {
+      const last = lines.at(-1);
+      if (last !== undefined && last.length + word.length < 26) lines[lines.length - 1] = `${last} ${word}`;
+      else lines.push(word);
+      return lines;
+    }, []);
+
   let count = 0;
   let bound = false;
   let spread = SPREAD.loose;
@@ -116,6 +141,14 @@ export function createConstructorView(ctx: ChapterContext, binding: ColorToken):
       symbol.text = outcome.bound ? outcome.symbol : '?';
       name.text = outcome.bound ? outcome.name : '';
       if (instant) spread = bound ? SPREAD.bound : SPREAD.loose;
+    },
+    alert(message) {
+      noticeOn = message !== null;
+      if (message === null) return;
+      const lines = wrap(message);
+      words.text = lines.join('\n');
+      back.scale.set(Math.max(...lines.map((l) => l.length)) * 0.31 + 1, lines.length * 0.75 + 0.9, 1);
+      noticeScale = 0.6;
     },
     emit() {
       flight = 0;
@@ -147,6 +180,11 @@ export function createConstructorView(ctx: ChapterContext, binding: ColorToken):
           m.position.copy(from).addScaledVector(across, f).addScaledVector(side, wave);
         });
       }
+      noticeScale = damp(noticeScale, noticeOn ? 1 : 0, 12, dt);
+      notice.visible = noticeScale > 0.05;
+      notice.scale.setScalar(Math.max(noticeScale, 1e-4));
+      // the plate faces the camera as its lines do, or the end of a line sinks into it
+      if (notice.visible) notice.quaternion.copy(ctx.camera.camera.quaternion);
       flight = Math.min(flight + dt / 1.1, 1);
       flyer.visible = flight < 1;
       flyer.position.set(flight * 7, -flight * 4.5, 1);

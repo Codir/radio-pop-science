@@ -2,6 +2,7 @@
 import { FLAVORS, MAX_QUARKS, QUARK_QUESTS, hadron, weakDecay, type Flavor, type Quark } from '@alchemy/sim/quarks';
 import type { ConstructorModel } from '@alchemy/shared/constructor/model';
 import { charge, num, seconds } from '@alchemy/shared/constructor/text';
+import { ABOUT, ANTI_ABOUT } from '../about';
 import { L } from '../labels';
 
 const FLAVOR_COLOR = { u: 'amber', d: 'violet', s: 'teal', c: 'pink', b: 'blue', t: 'coral' } as const;
@@ -9,6 +10,12 @@ const FLAVOR_COLOR = { u: 'amber', d: 'violet', s: 'teal', c: 'pink', b: 'blue',
 const TRIPLE = { quark: ['red', 'green', 'blue'], anti: ['cyan', 'magenta', 'yellow'] } as const;
 
 const symbolOf = (q: Quark): string => (q.anti ? `${q.flavor}\u0304` : q.flavor);
+
+/** The line of the particle an antibaryon mirrors. */
+function aboutParticle(antis: readonly Quark[]): string {
+  const r = hadron(antis.map((q) => ({ ...q, anti: false })));
+  return r.ok ? ABOUT[r.particle.symbol]! : '';
+}
 
 export function quarkModel(): ConstructorModel {
   let parts: Quark[] = [];
@@ -36,6 +43,11 @@ export function quarkModel(): ConstructorModel {
         bound: true,
         symbol: p.symbol,
         name: p.name,
+        // an antibaryon is told through its particle; mesons all have lines of their own
+        about:
+          parts.length === 3 && parts[0]!.anti
+            ? `${ANTI_ABOUT} ${aboutParticle(parts)}`
+            : ABOUT[p.symbol]!,
         rows: [
           [L.card.symbol, `${p.symbol} · ${p.name}`],
           [L.card.makeup, parts.map(symbolOf).join(' ')],
