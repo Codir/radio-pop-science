@@ -1,0 +1,1 @@
+import{S as e}from"./index-DesTmrF6.js";import{r as t,t as n}from"./labels-ohcBoG77.js";var r=e(t,{labels:n});export{r as default};

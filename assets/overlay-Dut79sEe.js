@@ -1,4 +1,4 @@
-import{d as e}from"./palette-Dmf0GUfr.js";import{O as t}from"./index-C-68GyTe.js";var n=`
+import{d as e}from"./palette-Dmf0GUfr.js";import{O as t}from"./index-DesTmrF6.js";var n=`
 #dbg{position:fixed;left:10px;top:10px;z-index:20;width:268px;max-height:calc(100vh - 20px);display:flex;flex-direction:column;
   font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:${e(`mist`)};
   background:rgba(13,17,54,.86);border:1px solid rgba(45,226,230,.35);border-radius:12px;overflow:hidden;user-select:none}
