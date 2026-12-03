@@ -21,6 +21,7 @@ export function quarkModel(): ConstructorModel {
   let parts: Quark[] = [];
   return {
     max: MAX_QUARKS,
+    antiSwitch: true,
     kinds: FLAVORS.map((id) => ({ id, label: id })),
     decayLabel: L.extra.decay,
     pieces: () =>

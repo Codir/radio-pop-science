@@ -12,7 +12,14 @@ export function preonModel(): ConstructorModel {
   let parts: Preon[] = [];
   return {
     max: MAX_PREONS,
-    kinds: [{ id: 'T', label: 'T' }, { id: 'V', label: 'V' }],
+    antiSwitch: false,
+    // two preons and their two antiparticles, side by side
+    kinds: [
+      { id: 'T', label: 'T' },
+      { id: 'V', label: 'V' },
+      { id: 'antiT', label: 'T\u0304' },
+      { id: 'antiV', label: 'V\u0304' },
+    ],
     decayLabel: null,
     pieces: () => parts.map((p) => ({ symbol: symbolOf(p), color: KIND_COLOR[p.kind], ring: null, anti: p.anti })),
     outcome() {
@@ -33,8 +40,8 @@ export function preonModel(): ConstructorModel {
         ],
       };
     },
-    add(kind, anti) {
-      if (parts.length < MAX_PREONS) parts.push({ kind: kind === 'V' ? 'V' : 'T', anti });
+    add(kind) {
+      if (parts.length < MAX_PREONS) parts.push({ kind: kind.endsWith('V') ? 'V' : 'T', anti: kind.startsWith('anti') });
     },
     removeLast: () => void parts.pop(),
     clear: () => void (parts = []),

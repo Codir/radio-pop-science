@@ -82,12 +82,12 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
   const full = (): boolean => model.pieces().length >= model.max;
   const empty = (): boolean => model.pieces().length === 0;
   const controls = (): ControlSpec[] => {
-    const list: ControlSpec[] = [{ type: 'toggle', id: 'anti', label: labels.anti, value: false }];
+    const list: ControlSpec[] = model.antiSwitch ? [{ type: 'toggle', id: 'anti', label: labels.anti, value: false }] : [];
     for (const kind of model.kinds)
       list.push({
         type: 'button', id: `add-${kind.id}`, label: kind.label, disabled: full,
         onClick: () => {
-          if (!full()) act(() => model.add(kind.id, ui.value<boolean>('anti') === true));
+          if (!full()) act(() => model.add(kind.id, model.antiSwitch && ui.value<boolean>('anti') === true));
         },
       });
     list.push(

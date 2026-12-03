@@ -18,6 +18,8 @@ export type Outcome =
 
 export interface ConstructorModel {
   readonly max: number;
+  /** The dock offers an «anti» switch; false = antiparticles have buttons of their own in `kinds`. */
+  readonly antiSwitch: boolean;
   /** The inventory: one button each. */
   readonly kinds: readonly { readonly id: string; readonly label: string }[];
   /** The caption of the decay button; null = no button. */
