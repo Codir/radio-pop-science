@@ -106,7 +106,7 @@ export function createConstructorView(ctx: ChapterContext, binding: ColorToken):
         slot.used = piece !== undefined;
         if (!piece) return;
         slot.body.material = cached(bodies, piece.color, () => K.toon({ color: piece.color, gloss: 0.5 }));
-        slot.ring.visible = piece.ring !== null;
+        slot.ring.visible = piece.ring !== null && outcome.bound;
         const ring = piece.ring;
         if (ring) slot.ring.material = cached(rings, ring, () => K.flat(ring));
         slot.text.text = piece.symbol.replace('\u0304', '');

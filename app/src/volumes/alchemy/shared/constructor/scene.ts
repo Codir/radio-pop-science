@@ -11,12 +11,11 @@ import type { ConstructorModel, Outcome } from './model';
 import { createConstructorView } from './view';
 
 export interface ConstructorLabels {
-  readonly add: string;
+  readonly assemble: string;
+  readonly pot: string;
   readonly remove: string;
   readonly clear: string;
   readonly anti: string;
-  readonly kind: string;
-  readonly color: string;
   readonly board: string;
   readonly goal: string;
   readonly done: string;
@@ -50,16 +49,17 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
   let step = o.steps[0]!;
   let won = false;
   let note = '';
+  /** «Зібрати» was pressed and nothing has changed since: the result is on show. */
+  let assembled = false;
   /** Symbol → name of the particles assembled in this visit. */
   const found = new Map<string, string>();
-  // `ui.value` throws for a control no step declares: ask only for what this model has
-  const high = (): boolean => model.spinLabel !== null && ui.value<boolean>('spin') === true;
-  let spun = false;
-  let out: Outcome = model.outcome(false);
+  let out: Outcome = { bound: false, message: labels.pot };
+
+  const result = (): Outcome => (assembled ? model.outcome() : { bound: false, message: labels.pot });
 
   /** Redraws after any change and tells a won goal once. */
   function refresh(instant: boolean): void {
-    out = model.outcome((spun = high()));
+    out = result();
     view.show(model.pieces(), out, instant);
     if (!out.bound) return;
     found.set(out.symbol, out.name);
@@ -69,9 +69,11 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
       audio.play('success');
     }
   }
-  const act = (change: () => void): void => {
+  /** `show`: the press asks for the result; any other change puts the pieces back in the pot. */
+  const act = (change: () => void, show = false): void => {
     note = '';
     change();
+    assembled = show;
     audio.play('click');
     refresh(false);
   };
@@ -79,38 +81,35 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
   const full = (): boolean => model.pieces().length >= model.max;
   const empty = (): boolean => model.pieces().length === 0;
   const controls = (): ControlSpec[] => {
-    const list: ControlSpec[] = [
-      { type: 'segmented', id: 'kind', hint: labels.kind, items: [...model.kinds], value: model.kinds[0]!.id },
-    ];
-    if (model.colors.length > 0)
-      list.push({ type: 'segmented', id: 'color', hint: labels.color, items: [...model.colors], value: model.colors[0]!.id });
-    list.push({ type: 'toggle', id: 'anti', label: labels.anti, value: false });
-    if (model.spinLabel) list.push({ type: 'toggle', id: 'spin', label: model.spinLabel, value: false });
+    const list: ControlSpec[] = [{ type: 'toggle', id: 'anti', label: labels.anti, value: false }];
+    for (const kind of model.kinds)
+      list.push({
+        type: 'button', id: `add-${kind.id}`, label: kind.label, disabled: full,
+        onClick: () => {
+          if (!full()) act(() => model.add(kind.id, ui.value<boolean>('anti') === true));
+        },
+      });
     list.push(
       {
-        type: 'button', id: 'add', label: labels.add, primary: true, disabled: full,
+        type: 'button', id: 'assemble', label: labels.assemble, primary: true, disabled: empty,
         onClick: () => {
-          if (full()) return;
-          act(() =>
-            model.add({
-              kind: ui.value<string>('kind') ?? model.kinds[0]!.id,
-              anti: ui.value<boolean>('anti') === true,
-              color: model.colors.length > 0 ? (ui.value<string>('color') ?? '') : '',
-            }),
-          );
+          if (!empty()) act(() => undefined, true);
         },
       },
       { type: 'button', id: 'remove', label: labels.remove, disabled: empty, onClick: () => act(() => model.removeLast()) },
       { type: 'button', id: 'clear', label: labels.clear, disabled: empty, onClick: () => act(() => model.clear()) },
     );
+    const decays = (): boolean => assembled && model.canDecay();
     if (model.decayLabel)
       list.push({
-        type: 'button', id: 'decay', label: model.decayLabel, disabled: () => !model.canDecay(),
+        type: 'button', id: 'decay', label: model.decayLabel, disabled: () => !decays(),
         onClick: () => {
-          if (!model.canDecay()) return;
+          if (!decays()) return;
+          let said = '';
           act(() => {
-            note = model.decay() ?? '';
-          });
+            said = model.decay() ?? '';
+          }, true);
+          note = said;
           view.emit();
         },
       });
@@ -149,8 +148,9 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
             won = false;
             note = '';
             model.enter(id);
-            // the dock is rebuilt with its defaults: the spin switch is off on entry
-            out = model.outcome((spun = false));
+            // a quest that starts with pieces starts with them assembled
+            assembled = model.pieces().length > 0;
+            out = result();
             view.show(model.pieces(), out, info.instant);
           },
         },
@@ -170,7 +170,6 @@ export function constructorScene<Id extends string>(ctx: ChapterContext, o: Cons
 
   return {
     update(dt: number, t: number): void {
-      if (high() !== spun) refresh(false);
       view.update(dt, t);
     },
   };

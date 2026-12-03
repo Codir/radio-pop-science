@@ -1,7 +1,7 @@
 /** Scene and control captions; panel copy comes from the document (`content.ts`). */
 export const L = {
   ui: {
-    add: 'Додати', remove: 'Прибрати', clear: 'Очистити', anti: 'Антипреон', kind: 'Преон', color: 'Колірний заряд',
+    assemble: 'Зібрати', pot: 'Накидайте з інвентарю і натисніть «Зібрати»', remove: 'Прибрати', clear: 'Очистити', anti: 'Антипреон',
     board: 'Частинка (гіпотеза)', goal: 'Мета:', done: 'Готово:', freeGoal: 'Вільний конструктор: складайте будь-що',
     found: 'Зібрано:',
   },

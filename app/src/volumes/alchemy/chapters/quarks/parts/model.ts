@@ -1,33 +1,35 @@
 /** The quark model as the shared constructor sees it. */
-import { MAX_QUARKS, QUARK_QUESTS, hadron, weakDecay, type Color, type Flavor, type Quark } from '@alchemy/sim/quarks';
+import { FLAVORS, MAX_QUARKS, QUARK_QUESTS, hadron, weakDecay, type Flavor, type Quark } from '@alchemy/sim/quarks';
 import type { ConstructorModel } from '@alchemy/shared/constructor/model';
 import { charge, num, seconds } from '@alchemy/shared/constructor/text';
 import { L } from '../labels';
 
-const FLAVOR_COLOR = { u: 'amber', d: 'violet', s: 'teal' } as const;
-const CHARGE_COLOR = { r: 'red', g: 'green', b: 'blue' } as const;
-const ANTI_COLOR = { r: 'cyan', g: 'magenta', b: 'yellow' } as const;
+const FLAVOR_COLOR = { u: 'amber', d: 'violet', s: 'teal', c: 'pink', b: 'blue', t: 'coral' } as const;
+// colour charges arrange themselves: three different ones in a triple, a colour and its anticolour in a pair
+const TRIPLE = { quark: ['red', 'green', 'blue'], anti: ['cyan', 'magenta', 'yellow'] } as const;
 
 const symbolOf = (q: Quark): string => (q.anti ? `${q.flavor}\u0304` : q.flavor);
 
 export function quarkModel(): ConstructorModel {
   let parts: Quark[] = [];
-  let spin = false;
   return {
     max: MAX_QUARKS,
-    kinds: (['u', 'd', 's'] as const).map((id) => ({ id, label: id })),
-    colors: (['r', 'g', 'b'] as const).map((id) => ({ id, label: L.colors[id] })),
-    spinLabel: L.extra.spin,
+    kinds: FLAVORS.map((id) => ({ id, label: id })),
     decayLabel: L.extra.decay,
     pieces: () =>
-      parts.map((q) => ({
+      parts.map((q, i) => ({
         symbol: symbolOf(q),
         color: FLAVOR_COLOR[q.flavor],
-        ring: (q.anti ? ANTI_COLOR : CHARGE_COLOR)[q.color],
+        // rings only on a particle: loose quarks in the pot have not arranged their charges
+        ring: !hadron(parts).ok
+          ? null
+          : parts.length === 2
+            ? q.anti ? 'cyan' : 'red'
+            : TRIPLE[q.anti ? 'anti' : 'quark'][i]!,
         anti: q.anti,
       })),
-    outcome(high) {
-      const r = hadron(parts, (spin = high));
+    outcome() {
+      const r = hadron(parts);
       if (!r.ok) return { bound: false, message: L.refusal[r.reason] };
       const p = r.particle;
       return {
@@ -43,18 +45,18 @@ export function quarkModel(): ConstructorModel {
         ],
       };
     },
-    add({ kind, anti, color }) {
-      if (parts.length < MAX_QUARKS) parts.push({ flavor: kind as Flavor, anti, color: color as Color });
+    add(kind, anti) {
+      if (parts.length < MAX_QUARKS) parts.push({ flavor: kind as Flavor, anti });
     },
     removeLast: () => void parts.pop(),
     clear: () => void (parts = []),
-    canDecay: () => weakDecay(parts, spin) !== null,
+    canDecay: () => weakDecay(parts) !== null,
     decay() {
-      const next = weakDecay(parts, spin);
+      const next = weakDecay(parts);
       if (!next) return null;
       const q = parts[next.index]!;
       parts = next.parts;
-      return q.anti ? L.decayed.anti : L.decayed[q.flavor as 'd' | 's'];
+      return q.anti ? L.decayed.anti : L.decayed[q.flavor as 'd' | 's' | 'c' | 'b'];
     },
     enter(step) {
       parts = [...(QUARK_QUESTS.find((x) => x.id === step)?.start ?? [])];

@@ -1,87 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { QUARK_QUESTS, decay, hadron, weakDecay, type Quark } from '..';
+import { FLAVORS, QUARK_QUESTS, decay, hadron, weakDecay, type Quark } from '..';
 
+/** «uud», «u~» = antiquark. */
 const q = (s: string): Quark[] =>
-  s.split(' ').map((t) => ({ flavor: t[0] as Quark['flavor'], anti: t.includes('~'), color: t.at(-1) as Quark['color'] }));
-const name = (s: string, high = false): string | null => {
-  const r = hadron(q(s), high);
+  [...s.matchAll(/([udscbt])(~?)/g)].map((m) => ({ flavor: m[1] as Quark['flavor'], anti: m[2] === '~' }));
+const name = (s: string): string | null => {
+  const r = hadron(q(s));
   return r.ok ? r.particle.symbol : null;
 };
-const why = (s: string, high = false): string | null => {
-  const r = hadron(q(s), high);
+const why = (s: string): string | null => {
+  const r = hadron(q(s));
   return r.ok ? null : r.reason;
 };
 
 describe('hadron', () => {
-  it('builds nucleons and other baryons from colourless triples, in any order', () => {
-    expect(name('u:r u:g d:b')).toBe('p');
-    expect(name('d:b u:r u:g')).toBe('p');
-    expect(name('d:r d:g u:b')).toBe('n');
-    expect(name('u:r d:g s:b')).toBe('Λ⁰');
-    expect(name('u:r u:g d:b', true)).toBe('Δ⁺');
-    expect(name('s:r s:g s:b', true)).toBe('Ω⁻');
+  it('gives the lightest particle of a set, in any order', () => {
+    expect([name('uud'), name('duu'), name('udd'), name('uds'), name('sss'), name('uuu')]).toEqual(['p', 'p', 'n', 'Λ⁰', 'Ω⁻', 'Δ⁺⁺']);
+    expect([name('ud~'), name('d~u'), name('su~'), name('cc~'), name('udc'), name('ub~')]).toEqual(['π⁺', 'π⁺', 'K⁻', 'ηc', 'Λc⁺', 'B⁺']);
   });
-  it('gives the charge in thirds and the antiparticle', () => {
-    const r = hadron(q('u~:r u~:g d~:b'), false);
-    expect(r.ok && r.particle).toMatchObject({ symbol: 'p̄', charge: -1 });
+  it('gives the charge and the antiparticle', () => {
+    const r = hadron(q('u~u~d~'));
+    expect(r.ok && r.particle).toMatchObject({ symbol: 'p̄', name: 'антипротон', charge: -1 });
   });
-  it('builds mesons from a quark and an antiquark of its anticolour', () => {
-    expect(name('u:r d~:r')).toBe('π⁺');
-    expect(name('d~:g u:g')).toBe('π⁺');
-    expect(name('s:b u~:b')).toBe('K⁻');
-    expect(name('u:r d~:r', true)).toBe('ρ⁺');
-    expect(name('s:r s~:r', true)).toBe('φ');
+  it('says why there is no particle', () => {
+    expect([why('u'), why('uu'), why('uud~'), why('uut'), why('tt~'), why('bbb')]).toEqual(['combo', 'color', 'combo', 'top', 'top', 'unseen']);
+    expect(hadron([])).toEqual({ ok: false, reason: 'empty' });
   });
-  it('refuses what cannot exist, with the reason', () => {
-    expect(why('u:r u:r d:b')).toBe('color');
-    expect(why('u:r d~:g')).toBe('color');
-    expect(why('u:r u:g')).toBe('color');
-    expect(why('u:r u:g d~:b')).toBe('combo');
-    expect(why('u:r')).toBe('combo');
-    expect(why('u:r u:g u:b')).toBe('pauli');
-    expect(hadron([], false)).toEqual({ ok: false, reason: 'empty' });
+  it('has a whole charge and an antiparticle name for every set it knows', () => {
+    for (const a of FLAVORS)
+      for (const b of FLAVORS)
+        for (const c of FLAVORS)
+          for (const anti of [false, true]) {
+            const r = hadron([a, b, c].map((flavor) => ({ flavor, anti })));
+            if (!r.ok) continue;
+            expect(r.particle.symbol, a + b + c).toBeTruthy();
+            expect(Number.isInteger(r.particle.charge), a + b + c).toBe(true);
+          }
   });
 });
 
-describe('weak decay of one quark', () => {
-  it('turns d or s into u, keeping colour; u stays', () => {
-    expect(decay(q('d:r')[0]!)).toEqual(q('u:r')[0]);
-    expect(decay(q('s~:g')[0]!)).toEqual(q('u~:g')[0]);
-    expect(decay(q('u:r')[0]!)).toBeNull();
-  });
-});
-
-describe('weak decay of a particle', () => {
+describe('weak decay', () => {
   const after = (s: string): string | null => {
-    const next = weakDecay(q(s), false);
-    const r = next && hadron(next.parts, false);
-    return r && r.ok ? r.particle.symbol : null;
+    const next = weakDecay(q(s));
+    return next && name(next.parts.map((p) => p.flavor + (p.anti ? '~' : '')).join(''));
   };
-  it('happens only toward a lighter particle, the largest step first', () => {
-    expect(after('d:r d:g u:b')).toBe('p');
-    expect(after('u:r d:g s:b')).toBe('p');
-    expect(after('d:r s:g s:b')).toBe('Λ⁰');
-    expect(after('u:r s~:r')).toBe('π⁰');
+  it('changes one quark toward a lighter particle', () => {
+    expect([after('ddu'), after('uds'), after('dss'), after('udc'), after('us~')]).toEqual(['p', 'p', 'Λ⁰', 'Λ⁰', 'π⁰']);
+    expect(decay(q('b')[0]!)).toEqual(q('c')[0]);
   });
   it('leaves the proton, the neutral pion and a non-particle alone', () => {
-    for (const s of ['u:r u:g d:b', 'd:r d~:r', 'd:r d:r u:b', 'd:r']) expect(weakDecay(q(s), false), s).toBeNull();
-  });
-});
-
-describe('refusals and names', () => {
-  it('calls two quarks not colourless, and puts «анти» before the noun', () => {
-    expect(why('u:r d:g')).toBe('color');
-    const r = hadron(q('u~:r u~:g s~:b'), true);
-    expect(r.ok && r.particle.name).toBe('збуджена антисигма');
+    for (const s of ['uud', 'dd~', 'ud', 'd']) expect(weakDecay(q(s)), s).toBeNull();
   });
 });
 
 describe('quests', () => {
-  it('start unsolved and name a reachable goal', () => {
-    for (const quest of QUARK_QUESTS) {
-      const start = hadron(quest.start, false);
-      expect(start.ok && start.particle.symbol).not.toBe(quest.goal);
-    }
+  it('start unsolved', () => {
+    for (const quest of QUARK_QUESTS) expect(name(quest.start.map((p) => p.flavor).join(''))).not.toBe(quest.goal);
     expect(QUARK_QUESTS.map((x) => x.id)).toEqual(['proton', 'neutron', 'pion', 'lambda', 'omega', 'beta']);
   });
 });

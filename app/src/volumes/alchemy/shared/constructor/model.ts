@@ -16,25 +16,17 @@ export type Outcome =
   | { readonly bound: true; readonly symbol: string; readonly name: string; readonly rows: readonly (readonly string[])[] }
   | { readonly bound: false; readonly message: string };
 
-/** The dock's choices at the moment of «Додати». */
-export interface Choice {
-  readonly kind: string;
-  readonly anti: boolean;
-  readonly color: string;
-}
-
 export interface ConstructorModel {
   readonly max: number;
+  /** The inventory: one button each. */
   readonly kinds: readonly { readonly id: string; readonly label: string }[];
-  /** Colour-charge choices; empty = the order of the pieces decides. */
-  readonly colors: readonly { readonly id: string; readonly label: string }[];
-  /** The caption of the higher-spin switch; null = no switch. */
-  readonly spinLabel: string | null;
   /** The caption of the decay button; null = no button. */
   readonly decayLabel: string | null;
   pieces(): readonly Piece[];
-  outcome(high: boolean): Outcome;
-  add(choice: Choice): void;
+  /** What the pieces make when assembled. */
+  outcome(): Outcome;
+  /** Throws one piece of the inventory in; `anti` = its antiparticle. */
+  add(kind: string, anti: boolean): void;
   removeLast(): void;
   clear(): void;
   canDecay(): boolean;
