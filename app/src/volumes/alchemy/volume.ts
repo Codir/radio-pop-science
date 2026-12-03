@@ -10,10 +10,10 @@ import identity from './volume.json';
 
 export default defineVolume(identity, {
   journey: {
-    // The axis is the scale of things, as in the course: log₁₀ of the size in metres, 10⁻¹⁸ m … 10⁻¹⁰ m. The lab
-    // stands at the nucleus (10⁻¹⁴ m); later iterations go down to quarks, so the axis already reaches 10⁻¹⁸ m.
+    // The axis is the scale of things, as in the course: log₁₀ of the size in metres, 10⁻¹⁹ m … 10⁻¹⁰ m. The lab
+    // stands at the nucleus (10⁻¹⁴ m); `quarks` stands at 10⁻¹⁸ m, the hypothetical `preons` below it.
     axis: {
-      min: -18,
+      min: -19,
       max: -10,
       origin: -14,
       tick: 1,
@@ -22,7 +22,7 @@ export default defineVolume(identity, {
       // moving up in scale zooms the camera out
       ascending: 'out',
     },
-    emblems: { nucleus: 'micro' },
+    emblems: { nucleus: 'micro', particles: 'micro' },
   },
   glossary: { scope: 'volume' },
   theme: { sky: 'micro', mood: 'micro' },

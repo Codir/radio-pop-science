@@ -10,7 +10,7 @@
   "emblem": "star",
   "status": "published",
   "aside": { "label": "Відгалуження: Ядерна алхімія" },
-  "axis": { "label": "Масштаб", "unit": "m", "hint": "Характерний масштаб розділу", "range": "10⁻¹⁸ m … 10⁻¹⁰ m" },
-  "groups": [{ "id": "nucleus", "label": "Ядро", "part": "Частина I. Ядро" }],
-  "journey": [{ "id": "lab", "group": "nucleus" }]
+  "axis": { "label": "Масштаб", "unit": "m", "hint": "Характерний масштаб розділу", "range": "10⁻¹⁹ m … 10⁻¹⁰ m" },
+  "groups": [{ "id": "nucleus", "label": "Ядро", "part": "Частина I. Ядро" }, { "id": "particles", "label": "Частинки", "part": "Частина II. Частинки" }],
+  "journey": [{ "id": "lab", "group": "nucleus" }, { "id": "quarks", "group": "particles" }, { "id": "preons", "group": "particles" }]
 }
